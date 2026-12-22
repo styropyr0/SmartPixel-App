@@ -592,6 +592,7 @@ fun IosPage(
     trailing: (@Composable RowScope.() -> Unit)? = null,
     subtitle: (@Composable () -> Unit)? = null,
     bottomPadding: Dp = 120.dp,
+    headingGap: Dp = 12.dp,
     content: @Composable () -> Unit
 ) {
     val scroll = rememberScrollState()
@@ -633,7 +634,7 @@ fun IosPage(
                 Column(
                     Modifier.layout { measurable, constraints ->
                         val p = measurable.measure(constraints)
-                        layout(p.width, (p.height - 16.dp.roundToPx()).coerceAtLeast(0)) { p.place(0, 0) }
+                        layout(p.width, (p.height - (28.dp - headingGap).roundToPx()).coerceAtLeast(0)) { p.place(0, 0) }
                     }
                 ) {
                     Spacer(Modifier.windowInsetsPadding(WindowInsets.statusBars).height(if (subtitle != null) BarHeight - 11.dp else BarHeight))

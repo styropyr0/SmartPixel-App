@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -16,8 +17,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.matrix.smartpixel.net.Announcement
 import com.matrix.smartpixel.net.LinkState
 import com.matrix.smartpixel.net.Pairing
@@ -30,6 +32,7 @@ import com.matrix.smartpixel.ui.components.actionsRow
 import com.matrix.smartpixel.ui.components.dropdownRow
 import com.matrix.smartpixel.ui.components.fieldRow
 import com.matrix.smartpixel.ui.components.valueRow
+import com.matrix.smartpixel.ui.theme.Mist
 import com.matrix.smartpixel.ui.theme.Sym
 import com.matrix.smartpixel.ui.theme.TileBlue
 import com.matrix.smartpixel.ui.theme.TileGreen
@@ -70,10 +73,11 @@ private fun DeviceList(c: Controller, onDone: () -> Unit, onAdd: (Announcement?)
 
     IosPage(
         title = "Devices",
-        bottomPadding = Dp(40f)
+        bottomPadding = 40.dp,
+        headingGap = 2.dp
     ) {
         if (c.devices.isEmpty()) {
-            Section(footer = "No device is paired yet. Scan below, or add one by its address.") { }
+            Text("No device is paired yet. Scan below, or add one by its address.", color = Mist, fontSize = 13.sp, lineHeight = 18.sp)
         }
         for (d in c.devices) {
             val chosen = c.current?.id == d.id
