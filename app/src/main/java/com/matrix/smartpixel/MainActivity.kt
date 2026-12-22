@@ -63,7 +63,6 @@ import com.matrix.smartpixel.ui.screens.OfflineScreen
 import com.matrix.smartpixel.ui.screens.PlaylistScreen
 import com.matrix.smartpixel.ui.screens.SettingsScreen
 import com.matrix.smartpixel.ui.screens.TextScreen
-import com.matrix.smartpixel.ui.theme.Cell
 import com.matrix.smartpixel.ui.theme.Accent
 import com.matrix.smartpixel.ui.theme.Glyph
 import com.matrix.smartpixel.ui.theme.LocalDark
@@ -72,6 +71,7 @@ import com.matrix.smartpixel.ui.theme.SmartPixelControllerTheme
 import com.matrix.smartpixel.ui.theme.Snow
 import com.matrix.smartpixel.ui.theme.Sym
 import com.matrix.smartpixel.ui.theme.Symbol
+import com.matrix.smartpixel.ui.theme.Toast
 import com.styropyr0.prismal.PrismalGlassSurface
 import com.styropyr0.prismal.shapes.PrismalRoundedRectangle
 import com.styropyr0.prismal.sources.prismalGlassLayer
@@ -231,8 +231,8 @@ private fun FluidToast(message: String?, bottom: androidx.compose.ui.unit.Dp, mo
             backdrop = LocalGlassLayer.current,
             shape = { PrismalRoundedRectangle(26.dp) },
             blurRadius = 10.dp,
-            tint = Cell,
-            tintAlpha = 0.35f
+            tint = Toast,
+            tintAlpha = 0.7f
         ) {
             Text(
                 shown, color = Snow, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Normal,
