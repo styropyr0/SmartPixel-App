@@ -1,15 +1,11 @@
 package com.matrix.smartpixel.ui.screens
 
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.unit.dp
 import com.matrix.smartpixel.net.COLOR_ORDERS
 import com.matrix.smartpixel.net.EASING_NAMES
 import com.matrix.smartpixel.net.GridLimits
@@ -17,6 +13,7 @@ import com.matrix.smartpixel.net.Param
 import com.matrix.smartpixel.net.Transport
 import com.matrix.smartpixel.ui.Controller
 import com.matrix.smartpixel.ui.PanelForm
+import com.matrix.smartpixel.ui.components.IosAlert
 import com.matrix.smartpixel.ui.components.IosPage
 import com.matrix.smartpixel.ui.components.NavGlassTextButton
 import com.matrix.smartpixel.ui.components.PageHost
@@ -32,8 +29,6 @@ import com.matrix.smartpixel.ui.components.stepperRow
 import com.matrix.smartpixel.ui.components.switchRow
 import com.matrix.smartpixel.ui.components.tabsRow
 import com.matrix.smartpixel.ui.components.valueRow
-import com.matrix.smartpixel.ui.theme.Bad
-import com.matrix.smartpixel.ui.theme.Cell
 import com.matrix.smartpixel.ui.theme.Gray
 import com.matrix.smartpixel.ui.theme.Indigo
 import com.matrix.smartpixel.ui.theme.Orange
@@ -113,14 +108,12 @@ private fun Root(c: Controller, open: (String) -> Unit) {
     }
 
     if (confirmReset) {
-        AlertDialog(
-            containerColor = Cell,
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
-            onDismissRequest = { confirmReset = false },
-            title = { Text("Factory reset?") },
-            text = { Text("The device forgets its settings, its Wi-Fi network and every paired phone, and shows a new PIN.") },
-            confirmButton = { TextButton({ confirmReset = false; c.factoryReset() }) { Text("Reset", color = Bad) } },
-            dismissButton = { TextButton({ confirmReset = false }) { Text("Cancel") } }
+        IosAlert(
+            "Factory reset?",
+            "The device forgets its settings, its Wi-Fi network and every paired phone, and shows a new PIN.",
+            "Reset",
+            onAction = { confirmReset = false; c.factoryReset() },
+            onCancel = { confirmReset = false }
         )
     }
 }
@@ -262,14 +255,12 @@ private fun SecurityPage(c: Controller, back: () -> Unit) {
         }
     }
     if (confirmKey) {
-        AlertDialog(
-            containerColor = Cell,
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
-            onDismissRequest = { confirmKey = false },
-            title = { Text("Make a new key?") },
-            text = { Text("Other phones paired with this device will have to pair again with a PIN.") },
-            confirmButton = { TextButton({ confirmKey = false; c.rotateKey() }) { Text("Make new key") } },
-            dismissButton = { TextButton({ confirmKey = false }) { Text("Cancel") } }
+        IosAlert(
+            "Make a new key?",
+            "Other phones paired with this device will have to pair again with a PIN.",
+            "Make new key",
+            onAction = { confirmKey = false; c.rotateKey() },
+            onCancel = { confirmKey = false }
         )
     }
 }
