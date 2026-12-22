@@ -42,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
@@ -52,6 +53,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.matrix.smartpixel.ui.Controller
 import com.matrix.smartpixel.ui.components.GlassScene
+import com.matrix.smartpixel.ui.components.GlassTab
+import com.matrix.smartpixel.ui.components.GlassTabBar
 import com.matrix.smartpixel.ui.components.LocalGlassLayer
 import com.matrix.smartpixel.ui.screens.ControlScreen
 import com.matrix.smartpixel.ui.screens.DevicesScreen
@@ -60,8 +63,8 @@ import com.matrix.smartpixel.ui.screens.OfflineScreen
 import com.matrix.smartpixel.ui.screens.PlaylistScreen
 import com.matrix.smartpixel.ui.screens.SettingsScreen
 import com.matrix.smartpixel.ui.screens.TextScreen
-import com.matrix.smartpixel.ui.theme.Accent
 import com.matrix.smartpixel.ui.theme.Cell
+import com.matrix.smartpixel.ui.theme.Accent
 import com.matrix.smartpixel.ui.theme.Glyph
 import com.matrix.smartpixel.ui.theme.LocalDark
 import com.matrix.smartpixel.ui.theme.Mist
@@ -70,8 +73,6 @@ import com.matrix.smartpixel.ui.theme.Snow
 import com.matrix.smartpixel.ui.theme.Sym
 import com.matrix.smartpixel.ui.theme.Symbol
 import com.styropyr0.prismal.PrismalGlassSurface
-import com.styropyr0.prismal.components.PrismalGlassBottomTab
-import com.styropyr0.prismal.components.PrismalGlassBottomTabs
 import com.styropyr0.prismal.shapes.PrismalRoundedRectangle
 import com.styropyr0.prismal.sources.prismalGlassLayer
 import kotlinx.coroutines.launch
@@ -161,15 +162,16 @@ private fun App(c: Controller) {
                 modifier = Modifier.align(Alignment.BottomCenter)
             ) {
                 Box(Modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    PrismalGlassBottomTabs(
+                    GlassTabBar(
                         selectedTabIndex = { tab },
                         onTabSelected = { tab = it },
                         backdrop = LocalGlassLayer.current,
                         tabsCount = TABS.size,
+                        trackColor = if (LocalDark.current) Color(0x66121212) else Color.White.copy(alpha = 0.2f),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         TABS.forEachIndexed { i, t ->
-                            PrismalGlassBottomTab(onClick = { tab = i }) {
+                            GlassTab(onClick = { tab = i }) {
                                 Symbol(t.glyph, size = 26.dp, tint = if (i == tab) Accent else Mist, filled = i == tab)
                                 Text(t.title, color = if (i == tab) Accent else Mist, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
                             }
