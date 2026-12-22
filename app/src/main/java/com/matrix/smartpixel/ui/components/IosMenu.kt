@@ -51,6 +51,7 @@ import com.matrix.smartpixel.ui.theme.Symbol
 
 private val MenuShape = RoundedCornerShape(13.dp)
 private val ShadowRoom = 24.dp
+private val MenuGap = 8.dp
 
 @Composable
 fun IosMenu(open: Boolean, options: List<String>, selected: Int, onSelected: (Int) -> Unit, onDismiss: () -> Unit) {
@@ -58,7 +59,8 @@ fun IosMenu(open: Boolean, options: List<String>, selected: Int, onSelected: (In
     state.targetState = open
     if (!state.currentState && !state.targetState) return
     val room = with(LocalDensity.current) { ShadowRoom.roundToPx() }
-    val place = remember(room) { MenuPlace(room) }
+    val gap = with(LocalDensity.current) { MenuGap.roundToPx() }
+    val place = remember(room, gap) { MenuPlace(room, gap) }
     val shown by rememberTransition(state, label = "menu").animateFloat({ spring(dampingRatio = 0.8f, stiffness = 500f) }, label = "shown") { if (it) 1f else 0f }
 
     Popup(place, onDismiss, PopupProperties(focusable = true)) {
@@ -102,16 +104,17 @@ private fun MenuRow(name: String, checked: Boolean, onClick: () -> Unit) {
     }
 }
 
-private class MenuPlace(private val room: Int) : PopupPositionProvider {
+private class MenuPlace(private val room: Int, private val gap: Int) : PopupPositionProvider {
     var above = false
         private set
 
     override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
-        val below = anchorBounds.bottom - room
-        above = below + popupContentSize.height - room > windowSize.height && anchorBounds.top + room - popupContentSize.height >= 0
+        val below = anchorBounds.bottom + gap - room
+        val over = anchorBounds.top - gap + room - popupContentSize.height
+        above = below + popupContentSize.height - room > windowSize.height && over + room >= 0
         return IntOffset(
             anchorBounds.right - popupContentSize.width + room,
-            if (above) anchorBounds.top + room - popupContentSize.height else below
+            if (above) over else below
         )
     }
 }
