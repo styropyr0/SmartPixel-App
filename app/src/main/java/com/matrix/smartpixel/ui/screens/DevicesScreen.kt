@@ -20,11 +20,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.matrix.smartpixel.data.SavedDevice
 import com.matrix.smartpixel.net.Announcement
 import com.matrix.smartpixel.net.LinkState
 import com.matrix.smartpixel.net.Pairing
 import com.matrix.smartpixel.net.Transport
 import com.matrix.smartpixel.ui.Controller
+import com.matrix.smartpixel.ui.components.IosAlert
 import com.matrix.smartpixel.ui.components.IosPage
 import com.matrix.smartpixel.ui.components.NavGlassTextButton
 import com.matrix.smartpixel.ui.components.Section
@@ -70,6 +72,7 @@ fun DevicesScreen(c: Controller, onDone: () -> Unit) {
 @Composable
 private fun DeviceList(c: Controller, onDone: () -> Unit, onAdd: (Announcement?) -> Unit) {
     LaunchedEffect(Unit) { if (c.found.isEmpty()) c.scan() }
+    var forgetting by remember { mutableStateOf<SavedDevice?>(null) }
 
     IosPage(
         title = "Devices",
@@ -98,7 +101,7 @@ private fun DeviceList(c: Controller, onDone: () -> Unit, onAdd: (Announcement?)
                         if (!here) c.connect(d)
                         onDone()
                     },
-                    Triple("Forget", null) { c.forget(d) }
+                    Triple("Forget", null) { forgetting = d }
                 )
             }
         }
@@ -122,6 +125,16 @@ private fun DeviceList(c: Controller, onDone: () -> Unit, onAdd: (Announcement?)
         }
 
         AppSection(c)
+    }
+
+    forgetting?.let { d ->
+        IosAlert(
+            "Forget \"${d.name}\"?",
+            "This phone can no longer control it. To pair again you need a new PIN: hold the BOOT or FLASH button on the board for 5 seconds.",
+            "Forget",
+            onAction = { forgetting = null; c.forget(d) },
+            onCancel = { forgetting = null }
+        )
     }
 }
 
