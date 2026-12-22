@@ -361,24 +361,7 @@ fun RowsScope.dropdownRow(label: String, options: List<String>, selected: Int, o
             Spacer(Modifier.width(6.dp))
             Symbol(Sym.CARET_UP_DOWN, size = 16.dp, tint = Mist)
         }
-        Box(Modifier.align(Alignment.TopEnd)) {
-            androidx.compose.material3.DropdownMenu(
-                expanded = open,
-                onDismissRequest = { open = false },
-                shape = RoundedCornerShape(14.dp),
-                containerColor = Cell,
-                tonalElevation = 0.dp,
-                shadowElevation = 12.dp
-            ) {
-                options.forEachIndexed { i, name ->
-                    androidx.compose.material3.DropdownMenuItem(
-                        text = { Text(name, color = Snow, fontSize = 17.sp) },
-                        trailingIcon = { if (i == selected) Symbol(Sym.CHECK, size = 18.dp, tint = Snow) },
-                        onClick = { open = false; onSelected(i) }
-                    )
-                }
-            }
-        }
+        IosMenu(open, options, selected, { open = false; onSelected(it) }) { open = false }
     }
 }
 

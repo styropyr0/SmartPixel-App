@@ -21,6 +21,9 @@ val Cell: Color
 val Toast: Color
     @Composable get() = if (LocalDark.current) Color(0xFF3A3A3C) else Color(0xFFDCDCE1)
 
+val Menu: Color
+    @Composable get() = if (LocalDark.current) Color(0xFF2C2C2E) else Color.White
+
 val Fill: Color
     @Composable get() = if (LocalDark.current) Color(0x5C787880) else Color(0x1F787880)
 
