@@ -12,15 +12,21 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 object Discovery {
-    suspend fun scan(context: Context, timeoutMs: Int = 2000, extraHosts: Collection<String> = emptyList()): List<Announcement> =
+    /** Asks only these addresses whether a device answers there, with no broadcast, so it is cheap enough to repeat. */
+    suspend fun probe(context: Context, hosts: Collection<String>, timeoutMs: Int = 900): List<Announcement> =
+        if (hosts.isEmpty()) emptyList() else scan(context, timeoutMs, hosts, broadcast = false)
+
+    suspend fun scan(context: Context, timeoutMs: Int = 2000, extraHosts: Collection<String> = emptyList(), broadcast: Boolean = true): List<Announcement> =
         withContext(Dispatchers.IO) {
             val found = LinkedHashMap<String, Announcement>()
             val nonce = SpxCrypto.randomBytes(8)
             val request = byteArrayOf(SpxCrypto.MAGIC, SpxCrypto.DISCOVER) + nonce
             val targets = LinkedHashSet<String>()
-            targets += "255.255.255.255"
-            targets += subnetBroadcasts(context)
-            targets += "192.168.4.1"
+            if (broadcast) {
+                targets += "255.255.255.255"
+                targets += subnetBroadcasts(context)
+                targets += "192.168.4.1"
+            }
             targets += extraHosts
             DatagramSocket().use { socket ->
                 socket.broadcast = true

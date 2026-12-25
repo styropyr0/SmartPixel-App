@@ -12,6 +12,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.text.style.TextAlign
+import com.matrix.smartpixel.ui.theme.Cell
+import com.matrix.smartpixel.ui.theme.Mist
+import com.matrix.smartpixel.ui.theme.Symbol
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,6 +76,8 @@ fun TextScreen(c: Controller) {
     val w = c.paint.width
     val h = c.paint.height
     val canPreview = minOf(w, h) >= 5
+    // A single line of LEDs has no room for letters, so text only makes sense on a grid.
+    val isStrip = minOf(w, h) == 1
 
     var pickingText by remember { mutableStateOf(false) }
     var pickingBackground by remember { mutableStateOf(false) }
@@ -144,7 +155,7 @@ fun TextScreen(c: Controller) {
     IosPage(
         title = "Text",
         // The panel and its controls stay in view, so every change shows as you make it.
-        pinned = {
+        pinned = if (isStrip) null else ({
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                     if (canPreview) {
@@ -157,8 +168,9 @@ fun TextScreen(c: Controller) {
                 }
                 ActionsBlock(StripHeight, strip)
             }
-        }
+        })
     ) {
+        if (isStrip) StripNotice(w * h) else {
         Section(
             header = "Message",
             footer = "${form.text.length} of $MAX_TEXT characters"
@@ -173,6 +185,7 @@ fun TextScreen(c: Controller) {
         ) {
             if (room > 0) dropdownRow("Font", TextFont.entries.map { it.label }, form.font.ordinal) { c.editText(form.copy(font = TextFont.entries[it])) }
             sliderRow(form.speed, 1..100, { c.editText(form.copy(speed = it)) }, label = "Speed")
+        }
         }
     }
 }
@@ -198,5 +211,24 @@ private fun Phrases(current: String, onPick: (String) -> Unit) {
                 )
             }
         }
+    }
+}
+
+/** What a strip sees instead of the text tools. */
+@Composable
+private fun StripNotice(leds: Int) {
+    Column(Modifier.fillMaxWidth().padding(top = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(88.dp).clip(CircleShape).background(Cell), contentAlignment = Alignment.Center) {
+            Symbol(Sym.TEXT_AA, size = 40.dp, tint = Mist)
+        }
+        Spacer(Modifier.height(20.dp))
+        Text("Text needs a grid", color = Snow, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Scrolling text can only be shown on a grid of LEDs. This device is set up as a strip of $leds LEDs. " +
+                "If it is really a grid, change it in Settings under Panel wiring.",
+            color = Mist, fontSize = 15.sp, lineHeight = 21.sp, textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 20.dp)
+        )
     }
 }

@@ -11,10 +11,14 @@
 Control a NeoPixel LED panel or strip from your Android phone, over Wi-Fi. The app works with an ESP8266 or ESP32
 that runs the RemoteControl example of the [SmartPixel library](https://github.com/styropyr0/SmartPixel).
 
-<p>
+<p align="center">
+  <img src="docs/devices.png" width="240" alt="Devices screen">
   <img src="docs/control.png" width="240" alt="Control screen">
   <img src="docs/draw.png" width="240" alt="Draw screen">
+</p>
+<p align="center">
   <img src="docs/text.png" width="240" alt="Text screen">
+  <img src="docs/settings.png" width="240" alt="Settings screen">
 </p>
 
 ## Features

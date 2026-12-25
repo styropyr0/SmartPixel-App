@@ -76,7 +76,9 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
@@ -811,7 +813,13 @@ fun IosPage(
     // beside it, so both start with the small title.
     val progress by animateFloatAsState(if (collapsed || pinned != null || onBack != null) 1f else 0f, spring(dampingRatio = 0.86f, stiffness = 320f), label = "title")
 
-    Box(modifier.fillMaxSize().background(Ink).onSizeChanged { pageW = it.width }) {
+    val tips = remember { TipState() }
+    var origin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    CompositionLocalProvider(LocalTips provides tips) {
+    Box(
+        modifier.fillMaxSize().background(Ink).onSizeChanged { pageW = it.width }
+            .onGloballyPositioned { origin = it.positionInWindow() }
+    ) {
         Box(Modifier.fillMaxSize().prismalGlassLayer(barLayer)) {
             Column(
                 Modifier.fillMaxSize().prismalGlassLayer(pageLayer).background(Ink).verticalScroll(scroll).padding(horizontal = 16.dp)
@@ -900,6 +908,9 @@ fun IosPage(
                 }
             }
         }
+        // Last, so it floats over everything and can see the page through its glass.
+        TipOverlay(tips, barLayer, origin)
+    }
     }
 }
 

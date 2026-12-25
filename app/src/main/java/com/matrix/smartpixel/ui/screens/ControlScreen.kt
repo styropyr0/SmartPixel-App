@@ -1,6 +1,26 @@
 package com.matrix.smartpixel.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.matrix.smartpixel.ui.theme.Ink
+import com.matrix.smartpixel.ui.theme.Snow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -87,12 +107,10 @@ private fun ControlRoot(c: Controller, onDevices: () -> Unit, open: (String) -> 
         }
     ) {
         val info = c.info
-        if (info != null && info.needsSize) {
-            var form by remember { mutableStateOf(PanelForm()) }
-            PanelSizeSection(form, { form = it }, header = "What did you connect?") { c.attempt { c.setGrid(form.width, form.height, form.layout) } }
-        }
+        // A new device has no size yet, so ask once in a popup instead of taking room on the page.
+        var skipped by rememberSaveable(c.current?.id) { mutableStateOf(false) }
+        if (info != null && info.needsSize && !skipped) SizePopup(c) { skipped = true }
 
-        val effectName = c.effects.firstOrNull { it.id == s.effect }?.name ?: "Effect ${s.effect}"
         Section(header = "Now showing") {
             sliderRow(
                 s.brightness, 1..255, { c.slide(Param.BRIGHTNESS, it) },
@@ -103,16 +121,6 @@ private fun ControlRoot(c: Controller, onDevices: () -> Unit, open: (String) -> 
                 listOf("Effect", "Playlist", "Text"),
                 when (s.mode) { Mode.PLAYLIST -> 1; Mode.TEXT -> 2; else -> 0 }
             ) { c.set(Param.MODE, listOf(Mode.EFFECT, Mode.PLAYLIST, Mode.TEXT)[it]) }
-            valueRow(
-                "Playing",
-                dim = true,
-                value = when (s.mode) {
-                    Mode.PLAYLIST -> "Item ${s.playlistIndex + 1} of ${s.playlistCount}"
-                    Mode.STREAM -> "Live from this phone"
-                    Mode.TEXT -> "Scrolling text"
-                    else -> effectName
-                }
-            )
         }
 
         Section(header = "Effects") {
@@ -160,4 +168,31 @@ private fun pingColor(ms: Int) = when {
     ms < 60 -> Good
     ms < 200 -> Amber
     else -> Bad
+}
+
+@Composable
+private fun SizePopup(c: Controller, onDismiss: () -> Unit) {
+    var form by remember { mutableStateOf(PanelForm()) }
+    Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(
+            Modifier.fillMaxWidth(0.92f).widthIn(max = 420.dp).clip(RoundedCornerShape(14.dp)).background(Ink).padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text("What did you connect?", color = Snow, fontSize = 19.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Tell the app how big the panel is. You can change it later in Settings.",
+                color = Mist, fontSize = 15.sp, lineHeight = 20.sp, textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(16.dp))
+            PanelSizeSection(form, { form = it }) { c.attempt { c.setGrid(form.width, form.height, form.layout) } }
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "Not now", color = Accent, fontSize = 17.sp, lineHeight = 22.sp,
+                modifier = Modifier
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss)
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+            )
+        }
+    }
 }

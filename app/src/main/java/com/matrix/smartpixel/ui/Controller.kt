@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
@@ -205,6 +206,7 @@ class Controller(app: Application) : AndroidViewModel(app) {
     }
 
     fun connect(device: SavedDevice) {
+        leftOnPurpose = false
         current = device
         store.lastDevice = device.id
         info = null
@@ -220,7 +222,44 @@ class Controller(app: Application) : AndroidViewModel(app) {
         link.connect(device.host, device.transport, device.key)
     }
 
+    /** Set when the person disconnects on purpose, so looking for devices does not quietly connect again. */
+    private var leftOnPurpose = false
+
+    /** Whether each saved device answered the last check: true, false, or missing before the first one. */
+    val reachable = mutableStateMapOf<String, Boolean>()
+    private var checking = false
+
+    /**
+     * Asks every saved device directly, by its own address, whether it is there. Nothing is broadcast, so it is
+     * cheap enough to repeat while the list is on screen, and it reconnects the device that dropped once it is back.
+     */
+    fun checkDevices() {
+        if (checking || devices.isEmpty()) return
+        checking = true
+        viewModelScope.launch {
+            try {
+                val saved = devices.toList()
+                val answers = Discovery.probe(getApplication<Application>(), saved.map { it.host }.distinct())
+                for (d in saved) reachable[d.id] = answers.any { it.id == d.id }
+                val cur = current
+                val back = cur != null && reachable[cur.id] == true && (linkState == LinkState.IDLE || linkState == LinkState.UNREACHABLE)
+                if (back) connect(devices.firstOrNull { it.id == cur?.id } ?: cur!!)
+                else if (cur == null && !leftOnPurpose) saved.firstOrNull { reachable[it.id] == true }?.let { connect(it) }
+            } finally {
+                checking = false
+            }
+        }
+    }
+
+    /** The refresh button: reconnect now instead of waiting for the next check. */
+    fun refresh() {
+        val cur = current
+        if (cur != null && (linkState == LinkState.IDLE || linkState == LinkState.UNREACHABLE)) connect(cur)
+        checkDevices()
+    }
+
     fun disconnect() {
+        leftOnPurpose = true
         stopLive(sendEnd = false)
         link.close()
         current = null

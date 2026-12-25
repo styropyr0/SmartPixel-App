@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -106,16 +107,30 @@ fun DevicesScreen(c: Controller, onDone: () -> Unit) {
 
 @Composable
 private fun DeviceList(c: Controller, onDone: () -> Unit, onAdd: (Announcement?) -> Unit) {
+    // The network is searched once when the list opens. After that only my own devices are asked, one by one, so
+    // their availability stays current without a scan.
     LaunchedEffect(Unit) { if (c.found.isEmpty()) c.scan() }
+    LaunchedEffect(Unit) {
+        while (true) {
+            c.checkDevices()
+            delay(4_000)
+        }
+    }
     var forgetting by remember { mutableStateOf<SavedDevice?>(null) }
 
     // Link failures are told with the toast, never inside the layout.
     var previous by remember { mutableStateOf(c.linkState) }
+    // Retrying in the background must not repeat the same complaint, so tell it once until the device is back.
+    var toldUnreachable by remember { mutableStateOf(false) }
     LaunchedEffect(c.linkState) {
         val name = c.current?.name ?: "The device"
+        if (c.linkState == LinkState.ONLINE) toldUnreachable = false
         if (c.linkState != previous) {
             when (c.linkState) {
-                LinkState.UNREACHABLE -> c.toast("Can't reach $name. Check that it is on and on the same Wi-Fi.")
+                LinkState.UNREACHABLE -> if (!toldUnreachable) {
+                    toldUnreachable = true
+                    c.toast("Can't reach $name. Check that it is on and on the same Wi-Fi.")
+                }
                 LinkState.WRONG_CODE -> c.toast("$name does not accept this phone any more. Pair it again.")
                 else -> {}
             }
@@ -131,6 +146,7 @@ private fun DeviceList(c: Controller, onDone: () -> Unit, onAdd: (Announcement?)
         bottomPadding = 40.dp,
         headingGap = 2.dp,
         trailing = {
+            NavGlassButton(Sym.ARROWS_CLOCKWISE, Accent, { c.refresh() })
             NavGlassButton(if (c.scanning) Sym.LOADING else Sym.MAGNIFYING_GLASS, Accent, { if (!c.scanning) c.scan() })
             NavGlassButton(Sym.PLUS, Accent, { onAdd(null) })
         }
@@ -211,8 +227,8 @@ private fun statusOf(c: Controller, d: SavedDevice): Status {
         chosen && c.linkState == LinkState.RECONNECTING -> Status("Reconnecting...", Amber, busy = true)
         chosen && c.linkState == LinkState.UNREACHABLE -> Status("Unreachable", Bad)
         chosen && c.linkState == LinkState.WRONG_CODE -> Status("Needs pairing", Bad)
-        nearby -> Status("Nearby", Accent)
-        c.scanned && !c.scanning -> Status("Not in range", Gray)
+        nearby || c.reachable[d.id] == true -> Status("Available", Accent)
+        c.reachable[d.id] == false -> Status("Not in range", Gray)
         else -> Status("Saved", Gray)
     }
 }
