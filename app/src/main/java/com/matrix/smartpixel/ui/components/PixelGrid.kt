@@ -159,13 +159,15 @@ fun PixelGrid(
 }
 
 @Composable
-fun PixelPreview(width: Int, height: Int, pixels: IntArray, modifier: Modifier = Modifier, tight: Boolean = false) {
+fun PixelPreview(width: Int, height: Int, pixels: IntArray, modifier: Modifier = Modifier, tight: Boolean = false, fixedHeight: Dp = Dp.Unspecified) {
     BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         val side = maxWidth.value
-        val fit = remember(width, height, side) { GridFit.of(width, height, side - 2 * BEZEL, side - 2 * BEZEL) }
+        // With a fixed height the panel is exactly that tall and the LEDs fill what is left inside it.
+        val room = if (fixedHeight == Dp.Unspecified) side else fixedHeight.value
+        val fit = remember(width, height, side, room) { GridFit.of(width, height, side - 2 * BEZEL, room - 2 * BEZEL) }
         val dots = remember(fit) { if (fit.cellHeight < DetailedCell.value) DotPicture(fit) else null }
         Box(
-            Modifier.size(side.dp, (if (fit.isStrip || tight) fit.height + 2 * STRIP_MARGIN + 2 * BEZEL else side).coerceAtMost(side).dp).panel(),
+            Modifier.size(side.dp, if (fixedHeight != Dp.Unspecified) fixedHeight else (if (fit.isStrip || tight) fit.height + 2 * STRIP_MARGIN + 2 * BEZEL else side).coerceAtMost(side).dp).panel(),
             contentAlignment = Alignment.Center
         ) {
             Canvas(modifier.size(fit.width.dp, fit.height.dp)) { if (dots != null) dots.draw(this, pixels) else drawCells(fit, pixels) }

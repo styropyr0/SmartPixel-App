@@ -84,10 +84,13 @@ class StripStepper(
     val lessGlyph: Glyph,
     val moreGlyph: Glyph,
     val onLess: () -> Unit,
-    val onMore: () -> Unit
+    val onMore: () -> Unit,
+    /** True for a brightness-like bar (black to color to white); false for a plain filled level such as a speed. */
+    val ramp: Boolean = true
 ) : StripItem
 
-private class ColorItem(val color: Int, val onClick: () -> Unit) : StripItem
+/** A color well that opens a picker. A null [color] means off. */
+class StripColor(val label: String, val color: Int?, val onClick: () -> Unit) : StripItem
 
 /** A button in the actions block. A [badge] replaces the icon with text, and [active] marks a mode that is on. */
 class StripAction(
@@ -116,7 +119,7 @@ fun DrawToolStrip(
 ) {
     Row(Modifier.width(DrawStripWidth).height(height), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         ToolColumn(height, tools, selected, onSelect)
-        ActionsBlock(height, color, onColor, groups)
+        ActionsBlock(height, groups.mapIndexed { i, g -> if (i == 0) listOf<StripItem>(StripColor("Color", color, onColor)) + g else g })
     }
 }
 
@@ -136,9 +139,10 @@ private fun rowsOf(items: List<StripItem>): List<List<StripItem>> = buildList {
 }
 
 /** The actions, in separate rounded groups that each hold things that belong together. */
+/** Just the grouped buttons, for screens that have no tool column. */
 @Composable
-private fun ActionsBlock(height: Dp, color: Int, onColor: () -> Unit, groups: List<List<StripItem>>) {
-    val laid = groups.mapIndexed { i, g -> rowsOf(if (i == 0) listOf<StripItem>(ColorItem(color, onColor)) + g else g) }
+fun ActionsBlock(height: Dp, groups: List<List<StripItem>>) {
+    val laid = groups.map(::rowsOf)
     val rowCount = laid.sumOf { it.size }
     val spare = GroupGap * (laid.size - 1) + GroupPad * 2 * laid.size
     val rowHeight = ((height - spare) / rowCount).coerceAtMost(40.dp)
@@ -151,7 +155,7 @@ private fun ActionsBlock(height: Dp, color: Int, onColor: () -> Unit, groups: Li
                             // A lone button in its row stretches across it.
                             val wide = row.size == 1
                             when (item) {
-                                is ColorItem -> Cell(rowHeight, "Color", item.onClick, wide = wide) { ColorWell(item.color, 26.dp) }
+                                is StripColor -> Cell(rowHeight, item.label, item.onClick, wide = wide) { ColorWell(item.color, 26.dp) }
                                 is StripAction -> Cell(rowHeight, item.label, item.onClick, item.enabled, item.active, wide) {
                                     val tint = if (!item.enabled) Tertiary else item.tint ?: Accent
                                     if (item.badge != null) Text(item.badge, color = tint, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
@@ -183,19 +187,24 @@ private fun Stepper(item: StripStepper, height: Dp) {
             }
         }
         // Black, the color itself, then white: the same line the Lighter and Darker steps walk along.
+        val accent = Accent
         val at by animateFloatAsState(item.fraction.coerceIn(0f, 1f), spring(dampingRatio = 0.7f, stiffness = 500f), label = "level")
         Canvas(Modifier.align(Alignment.BottomCenter).padding(horizontal = 5.dp).fillMaxWidth().height(10.dp)) {
             val track = 4.dp.toPx()
             val knob = 4.5.dp.toPx()
             val y = size.height / 2
             val stops = if (pure == null) listOf(Color.Black, Color.White) else listOf(Color.Black, pure.toColor(), Color.White)
-            drawRoundRect(Brush.horizontalGradient(stops), Offset(0f, y - track / 2), Size(size.width, track), CornerRadius(track / 2))
+            if (item.ramp) drawRoundRect(Brush.horizontalGradient(stops), Offset(0f, y - track / 2), Size(size.width, track), CornerRadius(track / 2))
+            else {
+                drawRoundRect(Color.White.copy(alpha = 0.22f), Offset(0f, y - track / 2), Size(size.width, track), CornerRadius(track / 2))
+                drawRoundRect(accent, Offset(0f, y - track / 2), Size(knob + (size.width - 2 * knob) * at, track), CornerRadius(track / 2))
+            }
             drawRoundRect(Color.White.copy(alpha = 0.18f), Offset(0f, y - track / 2), Size(size.width, track), CornerRadius(track / 2), style = Stroke(0.5.dp.toPx()))
             // The knob stays inside the track ends and wears the color you are about to draw with.
             val x = knob + (size.width - 2 * knob) * at
             drawCircle(Color.Black.copy(alpha = 0.35f), knob + 1.dp.toPx(), Offset(x, y + 0.75.dp.toPx()))
             drawCircle(Color.White, knob, Offset(x, y))
-            drawCircle(item.color.toColor(), knob - 1.75.dp.toPx(), Offset(x, y))
+            drawCircle(if (item.ramp) item.color.toColor() else accent, knob - 1.75.dp.toPx(), Offset(x, y))
         }
     }
 }

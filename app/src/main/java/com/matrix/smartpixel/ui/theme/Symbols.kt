@@ -88,6 +88,8 @@ object Sym {
     val SQUARE = Glyph(0xe45e, 0xe45e)
     val CIRCLE = Glyph(0xe18a, 0xe18a)
     val CONTRAST = Glyph(0xe18c, 0xe18c)
+    val CALENDAR = Glyph(0xe10a, 0xe10a)
+    val SWAP = Glyph(0xe0a0, 0xe0a0)
     val MORE = Glyph(0xe1fe, 0xe1fe)
     val LIGHTBULB = Glyph(0xe2dc, 0xe2dc)
     val WIFI_MEDIUM = Glyph(0xe4ee, 0xe4ee)

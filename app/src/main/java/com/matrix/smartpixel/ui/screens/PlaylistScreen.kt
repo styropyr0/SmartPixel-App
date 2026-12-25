@@ -23,7 +23,7 @@ import com.matrix.smartpixel.ui.components.buttonRow
 import com.matrix.smartpixel.ui.components.fieldRow
 import com.matrix.smartpixel.ui.components.rememberPageStack
 import com.matrix.smartpixel.ui.components.reorderRows
-import com.matrix.smartpixel.ui.components.selectorRow
+import com.matrix.smartpixel.ui.components.dropdownRow
 import com.matrix.smartpixel.ui.components.sliderRow
 import com.matrix.smartpixel.ui.components.switchRow
 import com.matrix.smartpixel.ui.theme.Sym
@@ -111,16 +111,14 @@ private fun ItemPage(c: Controller, entry: PlaylistEntry?, close: () -> Unit) {
             })
         }
     ) {
-        Section(header = "Name", footer = "Names are kept on this phone.") {
-            fieldRow(null, name, { name = it.take(MAX_NAME) }, placeholder = c.effectName(effect))
-        }
-        Section(header = "Effect") {
-            selectorRow(c.effects.map { it.name }, c.effects.indexOfFirst { it.id == effect }) { k ->
+        Section(header = "Effect", footer = "The name is optional and is kept on this phone. Leave it empty to use the effect's own name.") {
+            dropdownRow("Effect", c.effects.map { it.name }, c.effects.indexOfFirst { it.id == effect }.coerceAtLeast(0)) { k ->
                 c.effects.getOrNull(k)?.let { effect = it.id }
             }
+            fieldRow("Name", name, { name = it.take(MAX_NAME) }, placeholder = c.effectName(effect))
         }
-        Section(header = "Motion") {
-            sliderRow(seconds, 1..maxOf(120, start.seconds), { seconds = it }, label = "Time", valueText = { "$it s" })
+        Section(header = "Playback", footer = "How long it plays before the next item, and how it moves.") {
+            sliderRow(seconds, 1..maxOf(120, start.seconds), { seconds = it }, label = "Plays for", valueText = { "$it s" })
             sliderRow(speed, 0..255, { speed = it }, label = "Speed")
             sliderRow(intensity, 0..255, { intensity = it }, label = "Intensity")
         }

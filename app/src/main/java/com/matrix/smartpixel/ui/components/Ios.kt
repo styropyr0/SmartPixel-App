@@ -807,8 +807,9 @@ fun IosPage(
             if (!collapsed && v > collapseAt) collapsed = true else if (collapsed && v < expandAt) collapsed = false
         }
     }
-    // A page with a pinned area has no room for the large title, so it starts small.
-    val progress by animateFloatAsState(if (collapsed || pinned != null) 1f else 0f, spring(dampingRatio = 0.86f, stiffness = 320f), label = "title")
+    // A page with a pinned area has no room for the large title, and one opened from another page has a back button
+    // beside it, so both start with the small title.
+    val progress by animateFloatAsState(if (collapsed || pinned != null || onBack != null) 1f else 0f, spring(dampingRatio = 0.86f, stiffness = 320f), label = "title")
 
     Box(modifier.fillMaxSize().background(Ink).onSizeChanged { pageW = it.width }) {
         Box(Modifier.fillMaxSize().prismalGlassLayer(barLayer)) {
