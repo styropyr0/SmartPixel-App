@@ -820,7 +820,9 @@ fun IosPage(
         modifier.fillMaxSize().background(Ink).onSizeChanged { pageW = it.width }
             .onGloballyPositioned { origin = it.positionInWindow() }
     ) {
+        // The pinned area is part of the layer too, so glass over it (a tooltip) sees it.
         Box(Modifier.fillMaxSize().prismalGlassLayer(barLayer)) {
+        Box(Modifier.fillMaxSize()) {
             Column(
                 Modifier.fillMaxSize().prismalGlassLayer(pageLayer).background(Ink).verticalScroll(scroll).padding(horizontal = 16.dp)
                     .animateContentSize(spring(dampingRatio = 0.85f, stiffness = 380f)),
@@ -858,6 +860,7 @@ fun IosPage(
                         .graphicsLayer { alpha = (scroll.value / 40f).coerceIn(0f, 1f) }
                 )
             }
+        }
         }
 
         Text(

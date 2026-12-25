@@ -41,6 +41,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.styropyr0.prismal.PrismalGlassSurface
 import com.matrix.smartpixel.ui.theme.LocalDark
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Arrangement
+import com.styropyr0.prismal.components.PrismalGlassButton
 import com.styropyr0.prismal.PrismalBackdrop
 import com.styropyr0.prismal.shapes.PrismalRoundedRectangle
 import kotlin.math.roundToInt
@@ -146,18 +149,25 @@ fun TipOverlay(state: TipState, backdrop: PrismalBackdrop, origin: Offset) {
                     transformOrigin = TransformOrigin(0.5f, if (above) 1f else 0f)
                 }
         ) {
-            PrismalGlassSurface(
+            PrismalGlassButton(
+                onClick = {},
                 backdrop = backdrop,
-                modifier = Modifier.matchParentSize(),
+                isInteractive = false,
+                height = 32.dp,
                 shape = { PrismalRoundedRectangle(TipCorner) },
                 blurRadius = 2.dp,
                 tint = if (dark) TipTintDark else TipTintLight,
-                tintAlpha = if (dark) 0.4f else 0.55f
-            ) {}
-            Text(
-                text, color = if (dark) Color.White else Color(0xFF1C1C1E), fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-            )
+                tintAlpha = if (dark) 0.4f else 0.55f,
+                refractionHeight = 2.dp,
+                refractionAmount = 4.dp,
+                contentPadding = PaddingValues(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    text, color = if (dark) Color.White else Color.Black, fontSize = 13.sp, lineHeight = 18.sp,
+                    fontWeight = FontWeight.Medium, maxLines = 1
+                )
+            }
         }
     }
 }
