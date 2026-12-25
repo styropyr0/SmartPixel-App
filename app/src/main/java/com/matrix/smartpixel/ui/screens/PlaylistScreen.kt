@@ -61,7 +61,7 @@ private fun PlaylistRoot(c: Controller, open: (String) -> Unit) {
             actionsRow(
                 Triple("Send to device", Sym.UPLOAD_SIMPLE) { if (c.isOnline) c.sendPlaylist() },
                 if (playing) Triple("Stop", Sym.STOP) { c.set(Param.MODE, Mode.EFFECT) }
-                else Triple("Play", Sym.PLAY) { if (c.isOnline && s.playlistCount > 0) c.set(Param.MODE, Mode.PLAYLIST) }
+                else Triple("Play", Sym.PLAY) { if (c.isOnline) c.set(Param.MODE, Mode.PLAYLIST) }
             )
             switchRow("Shuffle", s.shuffle, { c.set(Param.SHUFFLE, if (it) 1 else 0) })
             sliderRow(s.transitionMs, 0..3000, { c.slide(Param.TRANSITION, it) }, label = "Fade between items", valueText = { "$it ms" })

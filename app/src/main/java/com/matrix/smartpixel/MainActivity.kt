@@ -26,7 +26,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Text
@@ -54,6 +56,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.matrix.smartpixel.ui.Controller
 import com.matrix.smartpixel.ui.components.GlassScene
 import com.matrix.smartpixel.ui.components.GlassTab
+import com.matrix.smartpixel.ui.components.rememberIsHighPerformanceDevice
 import com.matrix.smartpixel.ui.components.GlassTabBar
 import com.matrix.smartpixel.ui.components.LocalGlassLayer
 import com.matrix.smartpixel.ui.screens.ControlScreen
@@ -84,7 +87,7 @@ private val TABS = listOf(
     TabInfo("Draw", Sym.PAINT_BRUSH),
     TabInfo("Text", Sym.TEXT_AA),
     TabInfo("Playlist", Sym.LIST_BULLETS),
-    TabInfo("Settings", Sym.GEAR_SIX)
+    TabInfo("Settings", Sym.SETTINGS)
 )
 
 class MainActivity : ComponentActivity() {
@@ -161,19 +164,22 @@ private fun App(c: Controller) {
                 exit = slideOutVertically(tween(300)) { it } + fadeOut(),
                 modifier = Modifier.align(Alignment.BottomCenter)
             ) {
-                Box(Modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 16.dp, vertical = 8.dp)) {
+                val highPerformance = rememberIsHighPerformanceDevice()
+                val dark = LocalDark.current
+                Box(Modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(start = 30.dp, end = 30.dp, top = 15.dp, bottom = 12.dp)) {
                     GlassTabBar(
                         selectedTabIndex = { tab },
                         onTabSelected = { tab = it },
                         backdrop = LocalGlassLayer.current,
                         tabsCount = TABS.size,
-                        trackColor = if (LocalDark.current) Color(0x66121212) else Color.White.copy(alpha = 0.2f),
+                        pressGlow = if (dark) 0.25f else 0.7f,
+                        renderWithLowOverhead = !highPerformance,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         TABS.forEachIndexed { i, t ->
                             GlassTab(onClick = { tab = i }) {
-                                Symbol(t.glyph, size = 26.dp, tint = if (i == tab) Accent else Mist, filled = i == tab)
-                                Text(t.title, color = if (i == tab) Accent else Mist, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                                Symbol(t.glyph, size = 27.dp, tint = Snow, filled = i == tab)
+                                Text(t.title, color = Snow, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, textAlign = TextAlign.Center)
                             }
                         }
                     }
@@ -182,8 +188,8 @@ private fun App(c: Controller) {
 
             FluidToast(
                 message = c.message,
-                bottom = if (devicesScreen || !c.isOnline) 24.dp else 112.dp,
-                modifier = Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars)
+                bottom = if (devicesScreen || !c.isOnline) 24.dp else 119.dp,
+                modifier = Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
             )
         }
     }

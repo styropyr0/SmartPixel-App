@@ -46,13 +46,17 @@ import com.matrix.smartpixel.ui.components.SavedColors
 import com.matrix.smartpixel.ui.theme.ThemeChoice
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 class Controller(app: Application) : AndroidViewModel(app) {
     private val store = DeviceStore(app)
@@ -69,6 +73,8 @@ class Controller(app: Application) : AndroidViewModel(app) {
     val devices = mutableStateListOf<SavedDevice>()
     val found = mutableStateListOf<Announcement>()
     var scanning by mutableStateOf(false)
+        private set
+    var scanned by mutableStateOf(false)
         private set
 
     var current by mutableStateOf<SavedDevice?>(null)
@@ -136,6 +142,7 @@ class Controller(app: Application) : AndroidViewModel(app) {
     private var loadJob: Job? = null
     private var rescanAt = 0L
     private var messageJob: Job? = null
+    private val refusals = MutableSharedFlow<Int>(extraBufferCapacity = 8)
 
     val isOnline get() = linkState == LinkState.ONLINE
 
@@ -170,6 +177,22 @@ class Controller(app: Application) : AndroidViewModel(app) {
         }
         val last = store.lastDevice
         devices.firstOrNull { it.id == last }?.let { connect(it) }
+    }
+
+    /**
+     * Runs [action] and tells whether it went through: false if the device is not online or it refuses
+     * the change within a moment. The refusal itself is explained by a toast.
+     */
+    suspend fun attempt(action: () -> Unit): Boolean {
+        if (!isOnline) {
+            toast("Not connected to the device.")
+            return false
+        }
+        return coroutineScope {
+            val refused = async(start = CoroutineStart.UNDISPATCHED) { withTimeoutOrNull(700) { refusals.first() } }
+            action()
+            refused.await() == null
+        }
     }
 
     fun toast(text: String) {
@@ -220,6 +243,7 @@ class Controller(app: Application) : AndroidViewModel(app) {
                 found.addAll(results)
                 updateKnownHosts(results)
                 if (results.isEmpty()) toast("No devices found. Check that the phone and the device are on the same Wi-Fi.")
+                scanned = true
             } finally {
                 scanning = false
             }
@@ -349,6 +373,7 @@ class Controller(app: Application) : AndroidViewModel(app) {
             }
             Msg.PONG -> Parsers.pong(m)?.let { telemetry = it.second }
             Msg.ACK -> if (m.size >= 3 && m[2].toInt() != 0) {
+                refusals.tryEmit(m[1].toInt() and 255)
                 toast(
                     when (m[2].toInt()) {
                         1 if (m[1].toInt() == Msg.SET_GRID) -> "The device refused that size. Firmware before 1.1.0 stops at 1024 LEDs, update it for more."
@@ -412,6 +437,14 @@ class Controller(app: Application) : AndroidViewModel(app) {
     }
 
     fun set(param: Int, value: Int) {
+        if (param == Param.MODE && value == Mode.PLAYLIST && state.playlistCount == 0) {
+            // The device would fall straight back to effect mode, so say why instead.
+            toast(
+                if (playlist.isEmpty()) "The playlist is empty. Add effects on the Playlist tab, then send it to the device."
+                else "The playlist is not on the device yet. Open the Playlist tab and tap Send to device."
+            )
+            return
+        }
         if (param == Param.EFFECT || param == Param.MODE || param == Param.PALETTE) stopLive(sendEnd = true)
         applyLocal(param, value)
         touched[param] = SystemClock.uptimeMillis()
@@ -529,6 +562,7 @@ class Controller(app: Application) : AndroidViewModel(app) {
     }
 
     fun rename(name: String) {
+        val name = name.trim()
         link.send(Messages.name(name))
         link.send(Messages.simple(Msg.GET_INFO))
         current?.let { cur ->
@@ -552,12 +586,10 @@ class Controller(app: Application) : AndroidViewModel(app) {
 
     fun saveNow() {
         link.send(Messages.simple(Msg.SAVE))
-        toast("Saved on the device")
     }
 
     fun reboot() {
         link.send(Messages.simple(Msg.REBOOT))
-        toast("Restarting the device")
     }
 
     fun setWifi(ssid: String, password: String) {

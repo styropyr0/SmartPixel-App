@@ -5,9 +5,11 @@ import com.matrix.smartpixel.data.COLOR_GRID
 import com.matrix.smartpixel.data.Stop
 import com.matrix.smartpixel.data.colorAt
 import com.matrix.smartpixel.data.hsvToRgb
+import com.matrix.smartpixel.data.lightness
 import com.matrix.smartpixel.data.orderStops
 import com.matrix.smartpixel.data.parseHex
 import com.matrix.smartpixel.data.rgbToHsv
+import com.matrix.smartpixel.data.shade
 import com.matrix.smartpixel.data.spectrumColor
 import com.matrix.smartpixel.data.spectrumPosition
 import com.matrix.smartpixel.data.toHex
@@ -73,5 +75,40 @@ class ColorsTest {
     fun theBuiltInGradientsAreComplete() {
         assertEquals(16, BUILT_IN_GRADIENTS.size)
         assertTrue(BUILT_IN_GRADIENTS.values.all { it.first().position == 0 && it.last().position == 255 })
+    }
+
+    @Test
+    fun shadeKeepsTheHueAndUndoesItself() {
+        val red = 0xFF0000
+        val dimmer = red.shade(-1)
+        assertTrue(rgbToHsv(dimmer)[2] < 1f)
+        assertEquals(rgbToHsv(red)[0], rgbToHsv(dimmer)[0], 0.5f)
+        assertEquals(red.toHex(), dimmer.shade(1).toHex())
+        val paler = red.shade(1)
+        assertTrue(rgbToHsv(paler)[1] < 1f)
+        assertEquals(red.toHex(), paler.shade(-1).toHex())
+    }
+
+    @Test
+    fun shadeMovesGraysAlongTheirRampAndStopsAtTheEnds() {
+        assertEquals(0xFFFFFF, 0xFFFFFF.shade(1))
+        assertEquals(0, 0.shade(-1))
+        val gray = 0x808080.shade(1)
+        assertEquals(gray and 255, gray shr 8 and 255)
+        assertTrue(gray and 255 > 0x80)
+    }
+
+    @Test
+    fun lightnessRisesWithEveryLighterStep() {
+        assertEquals(50, 0xFF0000.lightness())
+        assertEquals(100, 0xFFFFFF.lightness())
+        assertEquals(0, 0.lightness())
+        var c = 0x2060C0
+        repeat(12) {
+            val next = c.shade(1)
+            assertTrue(next.lightness() >= c.lightness())
+            c = next
+        }
+        assertEquals(100, c.lightness())
     }
 }

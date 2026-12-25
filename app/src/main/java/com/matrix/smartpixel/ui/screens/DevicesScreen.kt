@@ -9,6 +9,22 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -17,7 +33,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.matrix.smartpixel.data.SavedDevice
@@ -28,16 +53,26 @@ import com.matrix.smartpixel.net.Transport
 import com.matrix.smartpixel.ui.Controller
 import com.matrix.smartpixel.ui.components.IosAlert
 import com.matrix.smartpixel.ui.components.IosPage
+import com.matrix.smartpixel.ui.components.Loader
+import com.matrix.smartpixel.ui.components.NavGlassButton
 import com.matrix.smartpixel.ui.components.NavGlassTextButton
+import com.matrix.smartpixel.ui.components.RowBase
+import com.matrix.smartpixel.ui.components.RowsScope
 import com.matrix.smartpixel.ui.components.Section
-import com.matrix.smartpixel.ui.components.actionsRow
+import com.matrix.smartpixel.ui.components.buttonRow
 import com.matrix.smartpixel.ui.components.dropdownRow
 import com.matrix.smartpixel.ui.components.fieldRow
-import com.matrix.smartpixel.ui.components.valueRow
+import com.matrix.smartpixel.ui.theme.Accent
+import com.matrix.smartpixel.ui.theme.Amber
+import com.matrix.smartpixel.ui.theme.Bad
+import com.matrix.smartpixel.ui.theme.Cell
+import com.matrix.smartpixel.ui.theme.Fill
+import com.matrix.smartpixel.ui.theme.Good
+import com.matrix.smartpixel.ui.theme.Gray
 import com.matrix.smartpixel.ui.theme.Mist
+import com.matrix.smartpixel.ui.theme.Snow
 import com.matrix.smartpixel.ui.theme.Sym
-import com.matrix.smartpixel.ui.theme.TileBlue
-import com.matrix.smartpixel.ui.theme.TileGreen
+import com.matrix.smartpixel.ui.theme.Symbol
 import kotlinx.coroutines.launch
 
 private sealed interface DevicesPage {
@@ -74,54 +109,59 @@ private fun DeviceList(c: Controller, onDone: () -> Unit, onAdd: (Announcement?)
     LaunchedEffect(Unit) { if (c.found.isEmpty()) c.scan() }
     var forgetting by remember { mutableStateOf<SavedDevice?>(null) }
 
+    // Link failures are told with the toast, never inside the layout.
+    var previous by remember { mutableStateOf(c.linkState) }
+    LaunchedEffect(c.linkState) {
+        val name = c.current?.name ?: "The device"
+        if (c.linkState != previous) {
+            when (c.linkState) {
+                LinkState.UNREACHABLE -> c.toast("Can't reach $name. Check that it is on and on the same Wi-Fi.")
+                LinkState.WRONG_CODE -> c.toast("$name does not accept this phone any more. Pair it again.")
+                else -> {}
+            }
+        }
+        previous = c.linkState
+    }
+
+    val fresh = c.found.filter { f -> f.pairing || c.devices.none { it.id == f.id } }
+    val empty = c.devices.isEmpty() && fresh.isEmpty()
+
     IosPage(
         title = "Devices",
         bottomPadding = 40.dp,
-        headingGap = 2.dp
+        headingGap = 2.dp,
+        trailing = {
+            NavGlassButton(if (c.scanning) Sym.LOADING else Sym.MAGNIFYING_GLASS, Accent, { if (!c.scanning) c.scan() })
+            NavGlassButton(Sym.PLUS, Accent, { onAdd(null) })
+        }
     ) {
-        if (c.devices.isEmpty()) {
-            Text("No device is paired yet. Scan below, or add one by its address.", color = Mist, fontSize = 13.sp, lineHeight = 18.sp)
-        }
-        for (d in c.devices) {
-            val chosen = c.current?.id == d.id
-            val here = chosen && c.isOnline
-            val status = when {
-                here -> "Connected"
-                chosen && (c.linkState == LinkState.CONNECTING || c.linkState == LinkState.RECONNECTING) -> "Connecting..."
-                else -> null
+        if (empty) {
+            EmptyDevices(c.scanning)
+            Section {
+                buttonRow(if (c.scanning) "Looking..." else "Scan for devices", { c.scan() }, Sym.MAGNIFYING_GLASS, enabled = !c.scanning)
+                buttonRow("Add by address", { onAdd(null) }, Sym.PLUS)
             }
-            Section(header = if (d === c.devices.first()) "My devices" else null) {
-                valueRow(
-                    d.name, status,
-                    subtitle = "${d.host}, ${d.width} x ${d.height}, ${d.transport.label}",
-                    tile = Sym.GRID_FOUR to (if (here) TileGreen else TileBlue)
-                )
-                actionsRow(
-                    Triple(if (here) "Open" else "Connect", null) {
-                        if (!here) c.connect(d)
-                        onDone()
-                    },
-                    Triple("Forget", null) { forgetting = d }
-                )
+        } else {
+            if (c.devices.isNotEmpty()) {
+                Section(header = "My devices") {
+                    for (d in c.devices) {
+                        deviceRow(
+                            c, d,
+                            onOpen = {
+                                if (!(c.current?.id == d.id && c.isOnline)) c.connect(d)
+                                onDone()
+                            },
+                            onForget = { forgetting = d }
+                        )
+                    }
+                }
             }
-        }
-
-        val fresh = c.found.filter { f -> f.pairing || c.devices.none { it.id == f.id } }
-        Section(
-            header = "On this network",
-            footer = if (fresh.isEmpty() && !c.scanning) "Nothing new found. A device that is not on your Wi-Fi opens its own network called SmartPixel-XXXX. Join it and scan again." else null
-        ) {
-            for (a in fresh) {
-                valueRow(
-                    a.name, if (a.unpaired || a.pairing) "Ready to pair" else null,
-                    subtitle = "${a.host}, ${a.width} x ${a.height}" + if (a.accessPoint) ", own network" else "",
-                    tile = Sym.GRID_FOUR to TileBlue, chevron = true
-                ) { onAdd(a) }
+            if (fresh.isNotEmpty() || c.scanning) {
+                Section(header = "On this network") {
+                    if (fresh.isEmpty()) searchingRow()
+                    for (a in fresh) nearbyRow(a) { onAdd(a) }
+                }
             }
-            actionsRow(
-                Triple(if (c.scanning) "Looking..." else "Scan", if (c.scanning) Sym.LOADING else Sym.MAGNIFYING_GLASS) { if (!c.scanning) c.scan() },
-                Triple("Add by address", Sym.PLUS) { onAdd(null) }
-            )
         }
 
         AppSection(c)
@@ -139,22 +179,139 @@ private fun DeviceList(c: Controller, onDone: () -> Unit, onAdd: (Announcement?)
 }
 
 @Composable
+private fun EmptyDevices(scanning: Boolean) {
+    Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(88.dp).clip(CircleShape).background(Cell), contentAlignment = Alignment.Center) {
+            if (scanning) Loader(size = 44.dp) else Symbol(Sym.LIGHTBULB, size = 40.dp, tint = Mist)
+        }
+        Spacer(Modifier.height(20.dp))
+        Text(
+            if (scanning) "Looking for devices" else "No devices yet",
+            color = Snow, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            if (scanning) "Make sure the device is on and on the same Wi-Fi as this phone."
+            else "Scan to find SmartPixel devices on your Wi-Fi, or add one by its address.",
+            color = Mist, fontSize = 15.sp, lineHeight = 21.sp, textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 20.dp)
+        )
+    }
+}
+
+private class Status(val label: String, val color: Color, val busy: Boolean = false)
+
+@Composable
+private fun statusOf(c: Controller, d: SavedDevice): Status {
+    val chosen = c.current?.id == d.id
+    val nearby = c.found.any { it.id == d.id }
+    return when {
+        chosen && c.linkState == LinkState.ONLINE -> Status("Connected", Good)
+        chosen && c.linkState == LinkState.CONNECTING -> Status("Connecting...", Amber, busy = true)
+        chosen && c.linkState == LinkState.RECONNECTING -> Status("Reconnecting...", Amber, busy = true)
+        chosen && c.linkState == LinkState.UNREACHABLE -> Status("Unreachable", Bad)
+        chosen && c.linkState == LinkState.WRONG_CODE -> Status("Needs pairing", Bad)
+        nearby -> Status("Nearby", Accent)
+        c.scanned && !c.scanning -> Status("Not in range", Gray)
+        else -> Status("Saved", Gray)
+    }
+}
+
+private val IconSide = 30.dp
+private val IconGap = 12.dp
+private val TextStart = 16.dp + IconSide * (1f - 2 * BulbInset) + IconGap
+
+/** The glyph has ~16% empty space on each side; trim it so the visible bulb starts at the row's own inset. */
+private const val BulbInset = 0.156f
+
+/** A bare light bulb, tinted by the device's state. */
+@Composable
+private fun DeviceIcon(color: Color, modifier: Modifier = Modifier) {
+    val tint by animateColorAsState(color, tween(300), label = "tint")
+    Symbol(
+        Sym.LIGHTBULB,
+        modifier.layout { measurable, constraints ->
+            val placeable = measurable.measure(constraints)
+            val inset = (placeable.width * BulbInset).roundToInt()
+            layout(placeable.width - 2 * inset, placeable.height) { placeable.place(-inset, 0) }
+        },
+        size = IconSide, tint = tint, filled = true
+    )
+}
+
+@Composable
+private fun StatusLine(label: String, color: Color, busy: Boolean) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(12.dp), contentAlignment = Alignment.Center) {
+            if (busy) Loader(size = 12.dp, color = color) else Box(Modifier.size(7.dp).clip(CircleShape).background(color))
+        }
+        Spacer(Modifier.width(6.dp))
+        Text(label, color = if (color == Gray) Mist else color, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+    }
+}
+
+private fun RowsScope.deviceRow(c: Controller, d: SavedDevice, onOpen: () -> Unit, onForget: () -> Unit) = row(TextStart) {
+    val status = statusOf(c, d)
+    RowBase(onOpen) {
+        DeviceIcon(status.color, Modifier.align(Alignment.Top).offset(y = 3.dp))
+        Spacer(Modifier.width(IconGap))
+        Column(Modifier.weight(1f)) {
+            Text(d.name, color = Snow, fontSize = 17.sp, lineHeight = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            StatusLine(status.label, status.color, status.busy)
+            Text("${d.host} \u00B7 ${d.width} \u00D7 ${d.height} \u00B7 ${d.transport.label}", color = Mist, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Spacer(Modifier.width(4.dp))
+        Box(
+            Modifier.size(40.dp).clip(CircleShape)
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onForget),
+            contentAlignment = Alignment.Center
+        ) { Symbol(Sym.TRASH, size = 22.dp, tint = Bad) }
+    }
+}
+
+private fun RowsScope.nearbyRow(a: Announcement, onPair: () -> Unit) = row(TextStart) {
+    RowBase(onPair) {
+        DeviceIcon(Accent, Modifier.align(Alignment.Top).offset(y = 3.dp))
+        Spacer(Modifier.width(IconGap))
+        Column(Modifier.weight(1f)) {
+            Text(a.name, color = Snow, fontSize = 17.sp, lineHeight = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            StatusLine(if (a.unpaired || a.pairing) "Ready to pair" else "New device", Accent, busy = false)
+            Text(
+                "${a.host} \u00B7 ${a.width} \u00D7 ${a.height}" + if (a.accessPoint) " \u00B7 Own network" else "",
+                color = Mist, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Text(
+            "Pair", color = Accent, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.clip(CircleShape).background(Fill).padding(horizontal = 16.dp, vertical = 6.dp)
+        )
+    }
+}
+
+private fun RowsScope.searchingRow() = row {
+    RowBase(null) {
+        Loader(size = 20.dp)
+        Spacer(Modifier.width(12.dp))
+        Text("Looking for devices...", color = Mist, fontSize = 17.sp, lineHeight = 22.sp)
+    }
+}
+
+@Composable
 private fun AddDevicePage(c: Controller, found: Announcement?, back: () -> Unit, onDone: () -> Unit) {
     var host by remember { mutableStateOf(found?.host.orEmpty()) }
     var pin by remember { mutableStateOf("") }
     var transport by remember { mutableStateOf(Transport.UDP) }
-    var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     fun save() {
         if (busy) return
         busy = true
-        error = null
         scope.launch {
-            error = c.pair(host, pin, transport, found)
+            val error = c.pair(host, pin, transport, found)
             busy = false
-            if (error == null) onDone()
+            if (error == null) onDone() else c.toast(error)
         }
     }
 
@@ -164,10 +321,10 @@ private fun AddDevicePage(c: Controller, found: Announcement?, back: () -> Unit,
         trailing = { NavGlassTextButton(if (busy) "Pairing..." else "Save", ::save, enabled = !busy && host.isNotBlank() && pin.length == Pairing.PIN_DIGITS, loading = busy) }
     ) {
         Section(
-            footer = error ?: "Enter the 6 digit PIN that the device shows on its serial monitor (115200) and, on a panel, as scrolling text. UDP is fastest for live drawing, TCP is reliable."
+            footer = "Enter the 6 digit PIN that the device shows on its serial monitor (115200) and, on a panel, as scrolling text. UDP is fastest for live drawing, TCP is reliable."
         ) {
-            if (found == null) fieldRow("Address", host, { host = it; error = null }, placeholder = "192.168.1.50")
-            fieldRow("PIN", pin, { pin = it.filter { ch -> ch in '0'..'9' }.take(Pairing.PIN_DIGITS); error = null }, placeholder = "000000", numeric = true)
+            if (found == null) fieldRow("Address", host, { host = it }, placeholder = "192.168.1.50")
+            fieldRow("PIN", pin, { pin = it.filter { ch -> ch in '0'..'9' }.take(Pairing.PIN_DIGITS) }, placeholder = "000000", numeric = true)
             dropdownRow("Connection", Transport.entries.map { it.label }, transport.ordinal) { transport = Transport.entries[it] }
         }
     }

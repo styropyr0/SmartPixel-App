@@ -2,13 +2,17 @@ package com.matrix.smartpixel.ui.components
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -89,6 +93,13 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.matrix.smartpixel.ui.theme.Accent
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
+import com.matrix.smartpixel.ui.theme.Good
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.Stable
 import com.matrix.smartpixel.ui.theme.Bad
 import com.matrix.smartpixel.ui.theme.Cell
 import com.matrix.smartpixel.ui.theme.Fill
@@ -200,7 +211,7 @@ fun RowsScope.valueRow(
     tile: Pair<Glyph, Color>? = null,
     subtitle: String? = null,
     chevron: Boolean = false,
-    labelColor: Color? = null,
+    dim: Boolean = false,
     onClick: (() -> Unit)? = null
 ) = row(if (tile != null) 61.dp else 16.dp) {
     RowBase(onClick) {
@@ -209,7 +220,7 @@ fun RowsScope.valueRow(
             Spacer(Modifier.width(16.dp))
         }
         Column(Modifier.weight(1f)) {
-            Text(label, color = labelColor ?: Snow, fontSize = 17.sp, lineHeight = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(label, color = if (dim) Mist else Snow, fontSize = 17.sp, lineHeight = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (subtitle != null) Text(subtitle, color = Mist, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2)
         }
         if (value != null) {
@@ -378,6 +389,132 @@ fun RowsScope.buttonRow(text: String, onClick: () -> Unit, glyph: Glyph? = null,
     }
 }
 
+enum class Feedback { Idle, Working, Done, Failed }
+
+/** Runs an action and walks a button through Working, then Applied or Failed for a short while. */
+@Stable
+class ActionFeedback(private val scope: CoroutineScope) {
+    var state by mutableStateOf(Feedback.Idle)
+        private set
+
+    fun run(action: suspend () -> Boolean) {
+        if (state != Feedback.Idle) return
+        scope.launch {
+            state = Feedback.Working
+            val ok = try {
+                action()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                false
+            }
+            state = if (ok) Feedback.Done else Feedback.Failed
+            delay(1800)
+            state = Feedback.Idle
+        }
+    }
+}
+
+@Composable
+fun rememberActionFeedback(): ActionFeedback {
+    val scope = rememberCoroutineScope()
+    return remember(scope) { ActionFeedback(scope) }
+}
+
+@Composable
+private fun feedbackTint(state: Feedback): Color {
+    val target = when (state) {
+        Feedback.Done -> Good.copy(alpha = 0.18f)
+        Feedback.Failed -> Bad.copy(alpha = 0.18f)
+        else -> Color.Transparent
+    }
+    val tint by animateColorAsState(target, tween(220), label = "feedbackTint")
+    return tint
+}
+
+/** The label of a button: its own text, then a spinner, then a green tick or a red cross. */
+@Composable
+private fun FeedbackLabel(state: Feedback, text: String, glyph: Glyph?, doneText: String, color: Color) {
+    AnimatedContent(
+        targetState = state,
+        transitionSpec = {
+            (fadeIn(tween(200, delayMillis = 60)) + scaleIn(tween(240, delayMillis = 60), initialScale = 0.85f)) togetherWith
+                fadeOut(tween(100)) using SizeTransform(clip = false) { _, _ -> spring(dampingRatio = 0.7f, stiffness = 380f) }
+        },
+        contentAlignment = Alignment.Center,
+        label = "feedbackLabel"
+    ) { which ->
+        val shown = when (which) {
+            Feedback.Done -> Good
+            Feedback.Failed -> Bad
+            Feedback.Working -> color.copy(alpha = 0.6f)
+            Feedback.Idle -> color
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            when (which) {
+                Feedback.Working -> Loader(size = 20.dp, color = shown)
+                Feedback.Done -> Symbol(Sym.CHECK, size = 20.dp, tint = shown)
+                Feedback.Failed -> Symbol(Sym.X, size = 20.dp, tint = shown)
+                Feedback.Idle -> if (glyph != null) Symbol(glyph, size = 20.dp, tint = shown)
+            }
+            val label = when (which) {
+                Feedback.Done -> doneText
+                Feedback.Failed -> "Failed"
+                else -> text
+            }
+            if (which != Feedback.Idle || glyph != null) Spacer(Modifier.width(8.dp))
+            Text(label, color = shown, fontSize = 17.sp, lineHeight = 22.sp, maxLines = 1, softWrap = false)
+        }
+    }
+}
+
+/** A centered action row that confirms itself: "Applied" with a green tint, or "Failed" in red. */
+fun RowsScope.feedbackButtonRow(
+    text: String,
+    action: suspend () -> Boolean,
+    glyph: Glyph? = null,
+    doneText: String = "Applied",
+    enabled: Boolean = true
+) = row {
+    val feedback = rememberActionFeedback()
+    val tint = feedbackTint(feedback.state)
+    val base = Accent.copy(alpha = if (enabled || feedback.state != Feedback.Idle) 1f else 0.35f)
+    Box(Modifier.fillMaxWidth().background(tint)) {
+        RowBase(if (enabled) ({ feedback.run(action) }) else null) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                FeedbackLabel(feedback.state, text, glyph, doneText, base)
+            }
+        }
+    }
+}
+
+class FeedbackAction(val text: String, val glyph: Glyph?, val doneText: String = "Applied", val action: suspend () -> Boolean)
+
+/** Side by side actions, each confirming itself like [feedbackButtonRow]. */
+fun RowsScope.feedbackActionsRow(vararg actions: FeedbackAction, enabled: Boolean = true) = row {
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).heightIn(min = 52.dp)) {
+        actions.forEachIndexed { i, a ->
+            val feedback = rememberActionFeedback()
+            val tint = feedbackTint(feedback.state)
+            val source = remember { MutableInteractionSource() }
+            val pressed by source.collectIsPressedAsState()
+            if (i > 0) Box(Modifier.width(0.5.dp).fillMaxHeight().background(Separator))
+            Box(
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .background(tint)
+                    .background(if (pressed) Separator else Color.Transparent)
+                    .clickable(interactionSource = source, indication = null, enabled = enabled) { feedback.run(a.action) }
+                    .padding(vertical = 14.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                FeedbackLabel(feedback.state, a.text, a.glyph, a.doneText, Accent.copy(alpha = if (enabled || feedback.state != Feedback.Idle) 1f else 0.35f))
+            }
+        }
+    }
+}
+
 fun RowsScope.actionsRow(vararg actions: Triple<String, Glyph?, () -> Unit>) = row {
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).heightIn(min = 52.dp)) {
         actions.forEachIndexed { i, (text, glyph, onClick) ->
@@ -456,6 +593,9 @@ fun RowsScope.customRow(content: @Composable () -> Unit) = row {
     Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 18.dp)) { content() }
 }
 
+/** Translucent, so the tint reads as colored glass and the refraction and highlights stay visible. */
+private const val GlassTintAlpha = 0.6f
+
 @Composable
 fun ProminentButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, glyph: Glyph? = null, enabled: Boolean = true, tint: Color = Accent) {
     PrismalGlassButton(
@@ -463,14 +603,18 @@ fun ProminentButton(text: String, onClick: () -> Unit, modifier: Modifier = Modi
         backdrop = LocalBackdrop.current,
         modifier = modifier.fillMaxWidth(),
         isInteractive = enabled,
-        tint = tint,
-        tintAlpha = if (enabled) 0.85f else 0.4f,
+        tint = if (enabled) tint else Color.Unspecified,
+        tintAlpha = GlassTintAlpha,
         height = 50.dp,
+        refractionHeight = 16.dp,
+        refractionAmount = 32.dp,
+        pressLift = 6.dp,
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
     ) {
-        if (glyph != null) Symbol(glyph, size = 22.dp, tint = Color.White)
-        Text(text, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        val content = if (enabled) Color.White else Mist
+        if (glyph != null) Symbol(glyph, size = 22.dp, tint = content)
+        Text(text, color = content, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
@@ -494,15 +638,45 @@ fun NavGlassButton(glyph: Glyph, tint: Color, onClick: () -> Unit, modifier: Mod
 }
 
 @Composable
-fun NavGlassTextButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, loading: Boolean = false) {
+fun NavGlassTextButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    loading: Boolean = false,
+    feedback: Feedback = Feedback.Idle,
+    doneText: String = "Applied"
+) {
+    // A busy or answered button keeps its tint so it does not flash gray between its states.
+    val active = enabled || loading || feedback != Feedback.Idle
+    val shownText = when (feedback) {
+        Feedback.Done -> doneText
+        Feedback.Failed -> "Failed"
+        else -> text
+    }
+    val busy = loading || feedback == Feedback.Working
+    val symbol = when (feedback) {
+        Feedback.Done -> Sym.CHECK
+        Feedback.Failed -> Sym.X
+        else -> null
+    }
+    val tint by animateColorAsState(
+        when (feedback) {
+            Feedback.Done -> Good
+            Feedback.Failed -> Bad
+            else -> Accent
+        },
+        tween(250), label = "navTint"
+    )
+    val tintAlpha by animateFloatAsState(if (active) GlassTintAlpha else 0f, tween(250), label = "navTintAlpha")
     PrismalGlassButton(
-        onClick = { if (enabled) onClick() },
+        onClick = { if (enabled && feedback == Feedback.Idle) onClick() },
         backdrop = LocalBackdrop.current,
         modifier = modifier,
         isInteractive = enabled,
         height = 38.dp,
-        tint = Accent,
-        tintAlpha = if (enabled) 0.9f else 0.4f,
+        tint = tint,
+        tintAlpha = tintAlpha,
         depthEffect = true,
         blurRadius = 4.dp,
         refractionHeight = 13.dp,
@@ -511,15 +685,36 @@ fun NavGlassTextButton(text: String, onClick: () -> Unit, modifier: Modifier = M
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.Center
     ) {
-        if (loading) {
-            Loader(size = 20.dp, color = Color.White)
-            Spacer(Modifier.width(6.dp))
+        val content = if (active) Color.White else Mist
+        // The label swap drives the size: the capsule stretches and settles with a spring, like liquid.
+        AnimatedContent(
+            targetState = Triple(shownText, busy, symbol),
+            transitionSpec = {
+                (fadeIn(tween(220, delayMillis = 70)) + scaleIn(tween(260, delayMillis = 70), initialScale = 0.8f)) togetherWith
+                    (fadeOut(tween(110)) + scaleOut(tween(160), targetScale = 0.8f)) using
+                    SizeTransform(clip = false) { _, _ -> spring(dampingRatio = 0.62f, stiffness = 320f) }
+            },
+            contentAlignment = Alignment.Center,
+            label = "glassText"
+        ) { (label, working, mark) ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (working) {
+                    Loader(size = 20.dp, color = content)
+                    Spacer(Modifier.width(6.dp))
+                } else if (mark != null) {
+                    Symbol(mark, size = 20.dp, tint = content)
+                    Spacer(Modifier.width(6.dp))
+                }
+                Text(label, color = content, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+            }
         }
-        Text(text, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
 private val BarHeight = 56.dp
+
+/** Clear space between a pinned area and the edge of the blur under it. */
+private val PinnedMargin = 20.dp
 
 private fun fadeOutBelow(solid: Float): Brush {
     val stops = Array(17) { i ->
@@ -530,10 +725,15 @@ private fun fadeOutBelow(solid: Float): Brush {
 }
 
 @Composable
-private fun TopBlur(backdrop: PrismalBackdrop, barHeight: Dp, visible: () -> Float) {
+private fun TopBlur(backdrop: PrismalBackdrop, barHeight: Dp, extra: Dp, visible: () -> Float) {
+    // With a pinned area ([extra] > 0) the blur covers bar and pinned area in full and is cut off exactly
+    // at the area's edge, where its hairline sits. Without one it fades out slowly under the bar.
+    val pinned = extra > 0.dp
     @Composable
-    fun Layer(height: Dp, solid: Float, blur: Dp, tintAlpha: Float) {
-        val mask = remember(solid) { fadeOutBelow(solid) }
+    fun Layer(fade: Dp, solidShare: Float, blur: Dp, tintAlpha: Float) {
+        val height = barHeight + extra + if (pinned) 0.dp else fade
+        val solid = ((barHeight + fade).value * solidShare) / height.value
+        val mask = if (pinned) null else remember(solid) { fadeOutBelow(solid) }
         Box(
             Modifier
                 .fillMaxWidth()
@@ -545,7 +745,7 @@ private fun TopBlur(backdrop: PrismalBackdrop, barHeight: Dp, visible: () -> Flo
                 }
                 .drawWithContent {
                     drawContent()
-                    drawRect(mask, blendMode = BlendMode.DstIn)
+                    if (mask != null) drawRect(mask, blendMode = BlendMode.DstIn)
                 }
         ) {
             PrismalGlassSurface(
@@ -562,8 +762,8 @@ private fun TopBlur(backdrop: PrismalBackdrop, barHeight: Dp, visible: () -> Flo
             ) {}
         }
     }
-    Layer(barHeight + 32.dp, 0.3f, 5.dp, 0.3f)
-    Layer(barHeight + 12.dp, 0.45f, 18.dp, 0.5f)
+    Layer(if (pinned) 14.dp else 32.dp, 0.3f, 5.dp, 0.3f)
+    Layer(if (pinned) 8.dp else 12.dp, 0.45f, 18.dp, 0.5f)
 }
 
 @Composable
@@ -574,11 +774,13 @@ fun IosPage(
     onBack: (() -> Unit)? = null,
     trailing: (@Composable RowScope.() -> Unit)? = null,
     subtitle: (@Composable () -> Unit)? = null,
-    bottomPadding: Dp = 120.dp,
+    bottomPadding: Dp = 125.dp,
     headingGap: Dp = 12.dp,
+    pinned: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
     val scroll = rememberScrollState()
+    var pinnedH by remember { mutableIntStateOf(0) }
     val pageLayer = rememberPrismalGlassLayer()
     val barLayer = rememberPrismalGlassLayer()
     val density = LocalDensity.current
@@ -605,7 +807,8 @@ fun IosPage(
             if (!collapsed && v > collapseAt) collapsed = true else if (collapsed && v < expandAt) collapsed = false
         }
     }
-    val progress by animateFloatAsState(if (collapsed) 1f else 0f, spring(dampingRatio = 0.86f, stiffness = 320f), label = "title")
+    // A page with a pinned area has no room for the large title, so it starts small.
+    val progress by animateFloatAsState(if (collapsed || pinned != null) 1f else 0f, spring(dampingRatio = 0.86f, stiffness = 320f), label = "title")
 
     Box(modifier.fillMaxSize().background(Ink).onSizeChanged { pageW = it.width }) {
         Box(Modifier.fillMaxSize().prismalGlassLayer(barLayer)) {
@@ -622,12 +825,30 @@ fun IosPage(
                 ) {
                     Spacer(Modifier.windowInsetsPadding(WindowInsets.statusBars).height(if (subtitle != null) BarHeight - 11.dp else BarHeight))
                     if (subtitle != null) Spacer(Modifier.height(with(density) { subtitleH.toDp() } + 10.dp))
+                    if (pinned != null) Spacer(Modifier.height(with(density) { pinnedH.toDp() }))
                 }
                 content()
                 Spacer(Modifier.height(bottomPadding))
             }
 
-            TopBlur(pageLayer, with(density) { statusTop.toDp() } + BarHeight) { progress }
+            TopBlur(pageLayer, with(density) { statusTop.toDp() } + BarHeight, with(density) { pinnedH.toDp() }) { progress }
+        }
+
+        // Fixed under the bar, on the same blur as the bar so the page fades out beneath both.
+        if (pinned != null) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = with(density) { statusTop.toDp() } + BarHeight)
+                    .onSizeChanged { pinnedH = it.height }
+            ) {
+                Box(Modifier.padding(horizontal = 16.dp).padding(bottom = PinnedMargin)) { pinned() }
+                // The edge of the pinned area, shown once the page has scrolled beneath it.
+                Box(
+                    Modifier.fillMaxWidth().height(0.5.dp).background(Separator)
+                        .graphicsLayer { alpha = (scroll.value / 40f).coerceIn(0f, 1f) }
+                )
+            }
         }
 
         Text(

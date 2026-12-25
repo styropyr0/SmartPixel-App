@@ -1,5 +1,6 @@
 package com.matrix.smartpixel.ui.theme
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
@@ -7,6 +8,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -19,7 +22,8 @@ import androidx.compose.ui.unit.sp
 import com.matrix.smartpixel.R
 import com.matrix.smartpixel.ui.components.Loader
 
-class Glyph(val outline: Int, val filled: Int)
+/** A font glyph, or a vector drawable when [drawable] is set. */
+class Glyph(val outline: Int, val filled: Int, val drawable: Int = 0)
 
 private val OutlineFont = FontFamily(Font(R.font.phosphor_regular))
 private val FilledFont = FontFamily(Font(R.font.phosphor_fill))
@@ -32,6 +36,8 @@ object Sym {
     val TEXT_AA = Glyph(0xe6ee, 0xe6ee)
     val LIST_BULLETS = Glyph(0xe2f2, 0xe2f2)
     val GEAR_SIX = Glyph(0xe272, 0xe272)
+    /** The iOS Settings gear, taken from the Prismal playground app. */
+    val SETTINGS = Glyph(0, 0, R.drawable.ic_settings)
     val POWER = Glyph(0xe3da, 0xe3da)
     val DEVICES = Glyph(0xeba4, 0xeba4)
     val SKIP_BACK = Glyph(0xe5a4, 0xe5a4)
@@ -73,12 +79,30 @@ object Sym {
     val LOCK_KEY = Glyph(0xe2fe, 0xe2fe)
     val MAGIC_WAND = Glyph(0xe6b6, 0xe6b6)
     val MAGNIFYING_GLASS = Glyph(0xe30c, 0xe30c)
+    val ERASER = Glyph(0xe21e, 0xe21e)
+    val EYEDROPPER = Glyph(0xe568, 0xe568)
+    val LINE_SEGMENT = Glyph(0xe6d2, 0xe6d2)
+    val UNDO = Glyph(0xe08a, 0xe08a)
+    val REDO = Glyph(0xe08c, 0xe08c)
+    val BUTTERFLY = Glyph(0xea6e, 0xea6e)
+    val SQUARE = Glyph(0xe45e, 0xe45e)
+    val CIRCLE = Glyph(0xe18a, 0xe18a)
+    val CONTRAST = Glyph(0xe18c, 0xe18c)
+    val MORE = Glyph(0xe1fe, 0xe1fe)
+    val LIGHTBULB = Glyph(0xe2dc, 0xe2dc)
     val WIFI_MEDIUM = Glyph(0xe4ee, 0xe4ee)
 }
 
 @Composable
 fun Symbol(glyph: Glyph, modifier: Modifier = Modifier, size: Dp = 22.dp, tint: Color = Snow, filled: Boolean = false) {
     if (glyph === Sym.LOADING) return Loader(modifier, size, tint)
+    if (glyph.drawable != 0) {
+        // Drawn slightly smaller than the box so it carries the same margin as the font glyphs.
+        Box(modifier.size(size), contentAlignment = Alignment.Center) {
+            Image(painterResource(glyph.drawable), null, Modifier.size(size * 0.86f), colorFilter = ColorFilter.tint(tint))
+        }
+        return
+    }
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
         Text(
             text = String(Character.toChars(if (filled) glyph.filled else glyph.outline)),

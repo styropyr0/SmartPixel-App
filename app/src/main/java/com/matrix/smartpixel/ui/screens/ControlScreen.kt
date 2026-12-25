@@ -31,6 +31,7 @@ import com.matrix.smartpixel.ui.components.paletteRow
 import com.matrix.smartpixel.ui.components.rememberPageStack
 import com.matrix.smartpixel.ui.components.selectorRow
 import com.matrix.smartpixel.ui.components.sliderRow
+import com.matrix.smartpixel.ui.components.valueRow
 import com.matrix.smartpixel.ui.components.switchRow
 import com.matrix.smartpixel.ui.components.tabsRow
 import com.matrix.smartpixel.ui.theme.Accent
@@ -88,31 +89,30 @@ private fun ControlRoot(c: Controller, onDevices: () -> Unit, open: (String) -> 
         val info = c.info
         if (info != null && info.needsSize) {
             var form by remember { mutableStateOf(PanelForm()) }
-            PanelSizeSection(form, { form = it }, header = "What did you connect?") { c.setGrid(form.width, form.height, form.layout) }
+            PanelSizeSection(form, { form = it }, header = "What did you connect?") { c.attempt { c.setGrid(form.width, form.height, form.layout) } }
         }
 
-        Section {
+        val effectName = c.effects.firstOrNull { it.id == s.effect }?.name ?: "Effect ${s.effect}"
+        Section(header = "Now showing") {
             sliderRow(
                 s.brightness, 1..255, { c.slide(Param.BRIGHTNESS, it) },
                 valueText = { "${it * 100 / 255}%" }, minGlyph = Sym.SUN_DIM, maxGlyph = Sym.SUN
             )
-        }
-
-        val effectName = c.effects.firstOrNull { it.id == s.effect }?.name ?: "Effect ${s.effect}"
-        Section(
-            header = "Now showing",
-            footer = when (s.mode) {
-                Mode.PLAYLIST -> "Playlist, item ${s.playlistIndex + 1} of ${s.playlistCount}"
-                Mode.STREAM -> "Live from this phone"
-                Mode.TEXT -> "Scrolling text"
-                else -> effectName
-            }
-        ) {
             dropdownRow(
                 "Mode",
                 listOf("Effect", "Playlist", "Text"),
                 when (s.mode) { Mode.PLAYLIST -> 1; Mode.TEXT -> 2; else -> 0 }
             ) { c.set(Param.MODE, listOf(Mode.EFFECT, Mode.PLAYLIST, Mode.TEXT)[it]) }
+            valueRow(
+                "Playing",
+                dim = true,
+                value = when (s.mode) {
+                    Mode.PLAYLIST -> "Item ${s.playlistIndex + 1} of ${s.playlistCount}"
+                    Mode.STREAM -> "Live from this phone"
+                    Mode.TEXT -> "Scrolling text"
+                    else -> effectName
+                }
+            )
         }
 
         Section(header = "Effects") {

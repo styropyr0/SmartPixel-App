@@ -1,10 +1,11 @@
 package com.matrix.smartpixel.ui.components
 
+import android.app.ActivityManager
+import android.os.Build
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -44,6 +45,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -56,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastCoerceIn
 import androidx.compose.ui.util.fastRoundToInt
 import androidx.compose.ui.util.lerp
+import com.matrix.smartpixel.ui.theme.LocalDark
 import com.styropyr0.prismal.PrismalBackdrop
 import com.styropyr0.prismal.PrismalGlass
 import com.styropyr0.prismal.PrismalGlassPipeline
@@ -86,7 +89,6 @@ fun GlassTabBar(
     onTabSelected: (index: Int) -> Unit,
     backdrop: PrismalBackdrop,
     tabsCount: Int,
-    trackColor: Color,
     modifier: Modifier = Modifier,
     adaptiveLuminance: Boolean = false,
     luminance: () -> Float = { 0.5f },
@@ -107,7 +109,7 @@ fun GlassTabBar(
     hapticFeedback: Boolean = LocalPrismalHapticFeedback.current,
     content: @Composable RowScope.() -> Unit
 ) {
-    val isLightTheme = !isSystemInDarkTheme()
+    val isLightTheme = !LocalDark.current
     val effectiveDropletTint = dropletContentTint ?: if (isLightTheme) Color(0xFF007AFF) else Color(0xFF409CFF)
     val containerColor = if (isLightTheme) Color(0xFFFAFAFA).copy(0.4f)
     else Color(0xFF121212).copy(0.4f)
@@ -264,7 +266,7 @@ fun GlassTabBar(
                             scaleX = scale
                             scaleY = scale
                         },
-                        onDrawSurface = { drawRect(trackColor) }
+                        onDrawSurface = { drawRect(containerColor) }
                     )
                     .height(64.dp)
                     .fillMaxWidth()
@@ -456,4 +458,21 @@ fun RowScope.GlassTab(onClick: () -> Unit, content: @Composable ColumnScope.() -
         horizontalAlignment = Alignment.CenterHorizontally,
         content = content
     )
+}
+
+/**
+ * Whether the device can afford the sharper droplet rendering that re-lays the droplet out every frame.
+ * Same rule as the Prismal playground app.
+ */
+@Composable
+fun rememberIsHighPerformanceDevice(): Boolean {
+    val context = LocalContext.current
+    return remember(context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && Build.VERSION.MEDIA_PERFORMANCE_CLASS >= Build.VERSION_CODES.S) return@remember true
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return@remember false
+        val manager = context.getSystemService(ActivityManager::class.java) ?: return@remember false
+        if (manager.isLowRamDevice) return@remember false
+        val memory = ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
+        memory.totalMem / (1024.0 * 1024.0 * 1024.0) >= 5.5 && Runtime.getRuntime().availableProcessors() >= 8
+    }
 }

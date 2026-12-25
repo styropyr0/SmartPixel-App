@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalFocusManager
 import com.matrix.smartpixel.net.COLOR_ORDERS
 import com.matrix.smartpixel.net.EASING_NAMES
 import com.matrix.smartpixel.net.GridLimits
@@ -18,11 +19,14 @@ import com.matrix.smartpixel.ui.components.IosPage
 import com.matrix.smartpixel.ui.components.NavGlassTextButton
 import com.matrix.smartpixel.ui.components.PageHost
 import com.matrix.smartpixel.ui.components.Section
-import com.matrix.smartpixel.ui.components.actionsRow
+import com.matrix.smartpixel.ui.components.FeedbackAction
 import com.matrix.smartpixel.ui.components.buttonRow
 import com.matrix.smartpixel.ui.components.checkRow
 import com.matrix.smartpixel.ui.components.dropdownRow
+import com.matrix.smartpixel.ui.components.feedbackActionsRow
+import com.matrix.smartpixel.ui.components.feedbackButtonRow
 import com.matrix.smartpixel.ui.components.fieldRow
+import com.matrix.smartpixel.ui.components.rememberActionFeedback
 import com.matrix.smartpixel.ui.components.rememberPageStack
 import com.matrix.smartpixel.ui.components.sliderRow
 import com.matrix.smartpixel.ui.components.stepperRow
@@ -65,12 +69,26 @@ private fun Root(c: Controller, open: (String) -> Unit) {
     val info = c.info
     val device = c.current
     var confirmReset by remember { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
     var name by remember(info?.name) { mutableStateOf(info?.name ?: device?.name.orEmpty()) }
 
     IosPage(title = "Settings") {
-        Section(header = "Name") {
-            fieldRow(null, name, { name = it.take(23) }, placeholder = "Device name")
-            buttonRow("Rename", { c.rename(name) }, enabled = c.isOnline && name.isNotBlank())
+        val current = info?.name ?: device?.name.orEmpty()
+        val changed = name.trim() != current && name.isNotBlank()
+        Section(footer = "The name this device shows when you look for devices. Up to 23 characters.") {
+            fieldRow("Name", name, { name = it.take(23) }, placeholder = "Device name")
+            feedbackButtonRow(
+                "Rename",
+                {
+                    focus.clearFocus()
+                    val clean = name.trim()
+                    name = clean
+                    c.attempt { c.rename(clean) }
+                },
+                glyph = Sym.PENCIL_SIMPLE,
+                doneText = "Renamed",
+                enabled = c.isOnline && changed
+            )
         }
 
         if (info != null) {
@@ -99,9 +117,10 @@ private fun Root(c: Controller, open: (String) -> Unit) {
         AppSection(c)
 
         Section(footer = "Changes are saved on the device a few seconds after you make them.") {
-            actionsRow(
-                Triple("Save now", Sym.FLOPPY_DISK) { if (c.isOnline) c.saveNow() },
-                Triple("Restart", Sym.ARROWS_CLOCKWISE) { if (c.isOnline) c.reboot() }
+            feedbackActionsRow(
+                FeedbackAction("Save now", Sym.FLOPPY_DISK, "Saved") { c.attempt { c.saveNow() } },
+                FeedbackAction("Restart", Sym.ARROWS_CLOCKWISE, "Restarting") { c.attempt { c.reboot() } },
+                enabled = c.isOnline
             )
             buttonRow("Factory reset", { confirmReset = true }, destructive = true, enabled = c.isOnline)
         }
@@ -147,7 +166,7 @@ private fun EasingPage(c: Controller, back: () -> Unit) {
 }
 
 @Composable
-fun PanelSizeSection(form: PanelForm, onForm: (PanelForm) -> Unit, header: String? = null, apply: (() -> Unit)? = null) {
+fun PanelSizeSection(form: PanelForm, onForm: (PanelForm) -> Unit, header: String? = null, apply: (suspend () -> Boolean)? = null) {
     fun digits(t: String) = t.filter { it in '0'..'9' }.take(5)
     Section(
         header = header,
@@ -165,7 +184,7 @@ fun PanelSizeSection(form: PanelForm, onForm: (PanelForm) -> Unit, header: Strin
             fieldRow("Columns", form.columns, { onForm(form.copy(columns = digits(it))) }, placeholder = "0", numeric = true)
             fieldRow("Rows", form.rows, { onForm(form.copy(rows = digits(it))) }, placeholder = "0", numeric = true)
         }
-        if (apply != null) buttonRow("Set size", apply, enabled = form.fits)
+        if (apply != null) feedbackButtonRow("Set size", apply, enabled = form.fits)
     }
 }
 
@@ -182,13 +201,23 @@ private fun WiringPage(c: Controller, back: () -> Unit) {
     val panelChanged = form != saved
     val ledsChanged = info != null && canChangeLeds && (pin != info.pin || order != info.colorOrder || white != info.rgbw)
 
+    val applying = rememberActionFeedback()
     IosPage(
         title = "Panel wiring", back = "Settings", onBack = back,
         trailing = {
-            NavGlassTextButton("Apply", {
-                if (ledsChanged) c.setLeds(pin, order, white)
-                if (panelChanged) c.setGrid(form.width, form.height, form.layout)
-            }, enabled = c.isOnline && form.fits && (panelChanged || ledsChanged))
+            NavGlassTextButton(
+                "Apply",
+                {
+                    applying.run {
+                        c.attempt {
+                            if (ledsChanged) c.setLeds(pin, order, white)
+                            if (panelChanged) c.setGrid(form.width, form.height, form.layout)
+                        }
+                    }
+                },
+                enabled = c.isOnline && form.fits && (panelChanged || ledsChanged),
+                feedback = applying.state
+            )
         }
     ) {
         PanelSizeSection(form, { form = it }, header = "Type")
@@ -217,8 +246,8 @@ private fun WifiPage(c: Controller, back: () -> Unit) {
         Section(header = "Network", footer = "The device restarts and joins this network. Use it to move a device to your home Wi-Fi.") {
             fieldRow("Name", ssid, { ssid = it.take(32) }, placeholder = "Network name")
             fieldRow("Password", pass, { pass = it.take(64) }, placeholder = "Required", password = true)
-            buttonRow(
-                "Join this network", { c.setWifi(ssid, pass) },
+            feedbackButtonRow(
+                "Join this network", { c.attempt { c.setWifi(ssid, pass) } }, doneText = "Sent",
                 enabled = c.isOnline && ssid.isNotBlank() && (pass.isEmpty() || pass.length >= 8)
             )
         }
@@ -248,7 +277,7 @@ private fun SecurityPage(c: Controller, back: () -> Unit) {
             header = "Other phones",
             footer = "The device shows a new 6 digit PIN for 2 minutes, on its serial monitor and, on a panel, as scrolling text. Enter it on the other phone."
         ) {
-            buttonRow("Pair another phone", { c.pairAnotherPhone() }, Sym.PLUS, enabled = c.isOnline)
+            feedbackButtonRow("Pair another phone", { c.attempt { c.pairAnotherPhone() } }, Sym.PLUS, doneText = "PIN shown", enabled = c.isOnline)
         }
         Section(footer = "Everything between the phone and the device is encrypted with a key that only paired phones have. Make a new key if a phone should lose access. Every other phone then has to pair again.") {
             buttonRow("Make a new key", { confirmKey = true }, Sym.KEY, enabled = c.isOnline)

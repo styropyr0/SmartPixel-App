@@ -2,6 +2,7 @@ package com.matrix.smartpixel.ui.components
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
@@ -21,21 +22,35 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
 import com.matrix.smartpixel.ui.PaintModel
 import kotlin.math.ceil
 
-private val Unlit = Color(0xFF1C1C1E)
+private val Unlit = Color(0xFF232327)
+
+private val PanelShape = RoundedCornerShape(18.dp)
+
+/** Space between the panel's edge and its LEDs. */
+private const val BEZEL = 10f
+
+/** The dark glass the LEDs sit behind: a faint vertical sheen and a hairline edge. */
+private fun Modifier.panel(): Modifier = this
+    .clip(PanelShape)
+    .background(Brush.verticalGradient(listOf(Color(0xFF111114), Color(0xFF000000))))
+    .border(1.dp, Color.White.copy(alpha = 0.08f), PanelShape)
 
 private val DetailedCell = 5.dp
 
@@ -49,7 +64,8 @@ fun PixelGrid(
     onTap: (Pair<Int, Int>) -> Unit,
     onStart: (Pair<Int, Int>) -> Unit,
     onMove: (from: Pair<Int, Int>, to: Pair<Int, Int>, joined: Boolean) -> Unit,
-    onEnd: (from: Pair<Int, Int>, to: Pair<Int, Int>) -> Unit
+    onEnd: (from: Pair<Int, Int>, to: Pair<Int, Int>) -> Unit,
+    maxSide: Dp = Dp.Unspecified
 ) {
     val tap by rememberUpdatedState(onTap)
     val start by rememberUpdatedState(onStart)
@@ -57,17 +73,16 @@ fun PixelGrid(
     val end by rememberUpdatedState(onEnd)
 
     BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        val side = maxWidth.value
-        val fit = remember(paint.width, paint.height, side) { GridFit.of(paint.width, paint.height, side, side) }
+        val side = if (maxSide == Dp.Unspecified) maxWidth.value else minOf(maxWidth.value, maxSide.value)
+        val fit = remember(paint.width, paint.height, side) { GridFit.of(paint.width, paint.height, side - 2 * BEZEL, side - 2 * BEZEL) }
         val density = LocalDensity.current.density
-        val high = if (fit.isStrip) fit.height + 2 * STRIP_MARGIN else side
+        val high = if (fit.isStrip) fit.height + 2 * STRIP_MARGIN + 2 * BEZEL else side
         val dots = remember(fit) { if (fit.cellHeight < DetailedCell.value) DotPicture(fit) else null }
 
         Box(
             Modifier
                 .size(side.dp, high.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color.Black)
+                .panel()
                 .pointerInput(fit) {
                     fun ledAt(o: Offset) = fit.ledNear(o.x / density - (side - fit.width) / 2, o.y / density - (high - fit.height) / 2, REACH)
 
@@ -136,7 +151,8 @@ fun PixelGrid(
                 paint.version
                 val pixels = paint.pixels
                 if (pixels.size != fit.gridWidth * fit.gridHeight) return@Canvas
-                if (dots != null) dots.draw(this, pixels) else drawCells(fit, pixels)
+                val ghost = paint.ghost?.takeIf { it.size == pixels.size }
+                if (dots != null) dots.draw(this, pixels, ghost) else drawCells(fit, pixels, ghost)
             }
         }
     }
@@ -146,10 +162,10 @@ fun PixelGrid(
 fun PixelPreview(width: Int, height: Int, pixels: IntArray, modifier: Modifier = Modifier, tight: Boolean = false) {
     BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         val side = maxWidth.value
-        val fit = remember(width, height, side) { GridFit.of(width, height, side, side) }
+        val fit = remember(width, height, side) { GridFit.of(width, height, side - 2 * BEZEL, side - 2 * BEZEL) }
         val dots = remember(fit) { if (fit.cellHeight < DetailedCell.value) DotPicture(fit) else null }
         Box(
-            Modifier.size(side.dp, (if (fit.isStrip || tight) fit.height + 2 * STRIP_MARGIN else side).coerceAtMost(side).dp).clip(RoundedCornerShape(8.dp)).background(Color.Black),
+            Modifier.size(side.dp, (if (fit.isStrip || tight) fit.height + 2 * STRIP_MARGIN + 2 * BEZEL else side).coerceAtMost(side).dp).panel(),
             contentAlignment = Alignment.Center
         ) {
             Canvas(modifier.size(fit.width.dp, fit.height.dp)) { if (dots != null) dots.draw(this, pixels) else drawCells(fit, pixels) }
@@ -157,20 +173,32 @@ fun PixelPreview(width: Int, height: Int, pixels: IntArray, modifier: Modifier =
     }
 }
 
-private fun DrawScope.drawCells(fit: GridFit, pixels: IntArray) {
+/** Round LEDs: a lit one has a bright core and a soft halo, an unlit one a dim dot. */
+private fun DrawScope.drawCells(fit: GridFit, pixels: IntArray, ghost: IntArray? = null) {
     val cell = size.width / fit.columns
     val high = size.height / fit.rows
-    val gap = (cell * 0.12f).coerceAtLeast(1f)
-    val box = Size(cell - gap, high - gap)
-    val corner = CornerRadius(cell * 0.22f)
+    val unit = minOf(cell, high)
+    val core = unit * 0.38f
+    val halo = unit * 0.62f
     for (y in 0 until fit.gridHeight) for (x in 0 until fit.gridWidth) {
-        val v = pixels[y * fit.gridWidth + x]
-        drawRoundRect(
-            if (v == 0) Unlit else v.toColor(),
-            Offset(fit.columnOf(x, y) * cell + gap / 2, fit.rowOf(x, y) * high + gap / 2),
-            box,
-            corner
-        )
+        val i = y * fit.gridWidth + x
+        val v = pixels[i]
+        val g = ghost?.get(i) ?: 0
+        val at = Offset((fit.columnOf(x, y) + 0.5f) * cell, (fit.rowOf(x, y) + 0.5f) * high)
+        when {
+            g != 0 -> {
+                val color = (g and 0xFFFFFF).toColor()
+                drawCircle(color.copy(alpha = 0.18f), halo, at)
+                drawCircle(color.copy(alpha = 0.75f), core, at)
+                drawCircle(Color.White.copy(alpha = 0.6f), core, at, style = Stroke(unit * 0.06f))
+            }
+            v == 0 -> drawCircle(Unlit, core * 0.85f, at)
+            else -> {
+                val color = v.toColor()
+                drawCircle(color.copy(alpha = 0.2f), halo, at)
+                drawCircle(color, core, at)
+            }
+        }
     }
 }
 
@@ -179,11 +207,12 @@ private class DotPicture(private val fit: GridFit) {
     private val image = bitmap.asImageBitmap()
     private val argb = IntArray(fit.columns * fit.rows)
 
-    fun draw(scope: DrawScope, pixels: IntArray) {
+    fun draw(scope: DrawScope, pixels: IntArray, ghost: IntArray? = null) {
         argb.fill(Color.Black.toArgb())
         val unlit = Unlit.toArgb()
         for (y in 0 until fit.gridHeight) for (x in 0 until fit.gridWidth) {
-            val v = pixels[y * fit.gridWidth + x]
+            val g = ghost?.get(y * fit.gridWidth + x) ?: 0
+            val v = if (g != 0) g and 0xFFFFFF else pixels[y * fit.gridWidth + x]
             argb[fit.rowOf(x, y) * fit.columns + fit.columnOf(x, y)] = if (v == 0) unlit else v or (0xFF shl 24)
         }
         bitmap.setPixels(argb, 0, fit.columns, 0, 0, fit.columns, fit.rows)

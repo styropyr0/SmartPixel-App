@@ -37,6 +37,30 @@ fun mix(a: Int, b: Int, t: Float) = rgb(
     (a.bluePart + (b.bluePart - a.bluePart) * t).roundToInt()
 )
 
+/**
+ * One step lighter ([steps] > 0) or darker ([steps] < 0), keeping the hue. A color gets brighter until it is at
+ * full value, and only then paler; darker goes the other way, so the two undo each other. Grays just move along
+ * their own ramp.
+ */
+fun Int.shade(steps: Int): Int {
+    val (h, s, v) = rgbToHsv(this)
+    val step = 0.1f * steps
+    if (s < 0.01f) return hsvToRgb(0f, 0f, (v + step).coerceIn(0f, 1f))
+    val full = v >= 0.999f
+    return when {
+        steps > 0 && !full -> hsvToRgb(h, s, (v + step).coerceAtMost(1f))
+        steps > 0 -> hsvToRgb(h, (s - step).coerceAtLeast(0f), 1f)
+        full && s < 0.999f -> hsvToRgb(h, (s - step).coerceAtMost(1f), 1f)
+        else -> hsvToRgb(h, s, (v + step).coerceAtLeast(0f))
+    }
+}
+
+/** How light a color is, 0 (black) to 100 (white). Pure colors are at 50. [shade] moves this value one way or the other. */
+fun Int.lightness(): Int {
+    val (_, s, v) = rgbToHsv(this)
+    return (v * (1f - s / 2f) * 100f).roundToInt()
+}
+
 fun Int.toHex() = "%06X".format(this and 0xFFFFFF)
 
 fun parseHex(text: String): Int? {
